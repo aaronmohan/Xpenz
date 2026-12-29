@@ -2,8 +2,9 @@
 
 New in this version:
 
-- Light and dark mode, from the sun or moon button on Today, or in Settings
-- A guided tour of every page, shown the first time and any time from Settings
-- Bills that come every 2 months or less often. Every month is still the default
-- A new way to record loans, for money you lent and money you owe
-- Loan payments in part, in full or every month, with due dates and optional reminders
+- Reminders every 6 hours, at 9 am, 3 pm and 9 pm, and quiet at night
+- Change how often they come, when they start, the quiet hours and what they are about, or turn them off, in Settings
+- Reminders name any bill or loan that is due until you mark it paid
+- Fixed: turning on a reminder could open your phone's "Alarms & reminders" settings page
+
+Recently added: light and dark mode, a guided tour, bills every 2 months or less often, and loans both ways with payments and due dates.

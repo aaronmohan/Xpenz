@@ -40,8 +40,8 @@ const tests = {
   async 'new user: set up, spend within, overspend, reload'() {
     const p = await open('2026-12-21');
     await settle(p); await p.shot('00-tour');
-    for (let i = 1; i < 8; i++) { await btn(p, 'Next', true).click(); await p.waitForFunction((n) => document.querySelector('.tour-dots').ariaLabel === `Page ${n} of 8`, i + 1); }
-    await btn(p, 'Set up my money').click(); await settle(p); await p.shot('01-welcome');
+    for (let i = 1; i < 9; i++) { await btn(p, 'Next', true).click(); await p.waitForFunction((n) => document.querySelector('.tour-dots').ariaLabel === `Page ${n} of 9`, i + 1); }
+    await settle(p, 500); await p.shot('00-tour-reminders'); await btn(p, 'Set up my money').click(); await settle(p); await p.shot('01-welcome');
     assert.ok(await btn(p, 'Next').isDisabled());
     await p.type_(50000); await btn(p, 'Next').click();
     await settle(p); await p.shot('02-payday'); await btn(p, 'Next').click();
@@ -176,6 +176,13 @@ const tests = {
     await btn(p, 'Change due date').click(); await p.getByRole('radio', { name: 'On payday' }).click(); await btn(p, 'Save date').click(); await sheetGone(p);
     assert.equal((await p.saved()).loans.at(-1).due, '2027-01-01');
     await btn(p, 'Today').click(); await btn(p, 'Settings').click(); await settle(p, 500); await p.screenshot({ path: 'shots/43-settings.png', fullPage: true }); await p.noOverflow('settings');
+    // reminders: every 6 hours unless changed
+    assert.match(await p.locator('.times').innerText(), /at 9 am, 3 pm and 9 pm/);
+    await p.getByLabel('How often').selectOption('4'); await p.getByLabel('Starting at').selectOption('7'); await p.getByLabel('Quiet until').selectOption('7');
+    assert.match(await p.locator('.times').innerText(), /at 7 am, 11 am, 3 pm and 7 pm/);
+    await p.getByRole('switch', { name: 'Quiet at night' }).click(); assert.match(await p.locator('.times').innerText(), /at 3 am, 7 am, 11 am, 3 pm, 7 pm and 11 pm/);
+    { const g = (await p.saved()).settings; assert.deepEqual([g.remindOn, g.remindEvery, g.remindFrom, g.quiet], [true, 4, 7, false]); }
+    await p.getByRole('switch', { name: 'Reminders', exact: true }).click(); assert.equal(await p.getByLabel('How often').count(), 0); assert.equal((await p.saved()).settings.remindOn, false);
     await p.getByRole('switch', { name: 'Vibrate on tap' }).click(); assert.equal((await p.saved()).settings.haptics, false);
     const [dl] = await Promise.all([p.waitForEvent('download'), btn(p, 'Save a backup').click()]);
     const file = await dl.path();

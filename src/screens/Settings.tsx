@@ -2,13 +2,14 @@ import { useRef, useState } from 'preact/hooks';
 import { emergencyTarget } from '../core/engine';
 import { rupees } from '../core/money';
 import { emptyState, type Settings as S, type State } from '../core/model';
-import { askNotify, exportBackup, isNative } from '../native';
+import { exportBackup } from '../native';
 import { IncomeSheet, PaydaySheet, SplitSheet } from '../sheets';
 import { commit, getState, readState, useStore } from '../store';
 import { Hold, Pills, Toggle } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { closeFree, closeSheet, go, openFree, openSettings, openSheet, toast } from '../ui/shell';
 import { switchTheme } from '../ui/theme';
+import { Reminders } from './Reminders';
 import { Tour } from './Tour';
 
 const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
@@ -19,11 +20,6 @@ export function Settings() {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const put = (p: Partial<S>) => { const c = getState(); commit({ ...c, settings: { ...c.settings, ...p } }); };
-  const remind = async (key: 'remindDaily' | 'remindSalary' | 'remindDue', on: boolean) => {
-    if (on && !isNative) return toast('Reminders work in the installed app.');
-    if (on && !(await askNotify().catch(() => false))) return toast('Allow notifications for Xpenz in your phone’s settings first.');
-    put({ [key]: on });
-  };
   const backup = async () => {
     setBusy(true);
     // Closing the share sheet without choosing an app also ends up here, and isn't an error.
@@ -58,10 +54,10 @@ export function Settings() {
       </section>
       <section>
         <h2>Reminders</h2>
-        <div class="set"><span>Ask what I spent each evening</span><Toggle label="Evening reminder" on={g.remindDaily} set={(v) => remind('remindDaily', v)} /></div>
-        {g.remindDaily && <label class="set"><span>Time</span><select value={g.remindHour} onChange={(e) => put({ remindHour: Number(e.currentTarget.value) })}>{[18, 19, 20, 21, 22, 23].map((h) => <option value={h}>{h - 12} pm</option>)}</select></label>}
-        <div class="set"><span>Ask about salary on the day</span><Toggle label="Salary reminder" on={g.remindSalary} set={(v) => remind('remindSalary', v)} /></div>
-        <div class="set"><span>Bills and loans on their due day</span><Toggle label="Due day reminder" on={g.remindDue} set={(v) => remind('remindDue', v)} /></div>
+        <Reminders />
+      </section>
+      <section>
+        <h2>Touch</h2>
         <div class="set"><span>Vibrate on tap</span><Toggle label="Vibrate on tap" on={g.haptics} set={(v) => put({ haptics: v })} /></div>
       </section>
       <section>

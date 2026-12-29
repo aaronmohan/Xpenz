@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { Root } from './app';
-import { queueReminders, setup } from './native';
+import { clearReminders, queueReminders, setup } from './native';
 import { getState, load, setSaveErrorHandler, subscribe, tick } from './store';
 import { back, toast } from './ui/shell';
 import { applyTheme } from './ui/theme';
@@ -28,8 +28,9 @@ async function boot() {
       setTimeout(() => sk.remove(), 450);
     }
   }
-  setup({ onResume: () => { tick(); queueReminders(); }, onBack: back });
+  setup({ onResume: () => { tick(); clearReminders(); queueReminders(); }, onBack: back });
   subscribe(queueReminders);
+  clearReminders();
   queueReminders();
   setInterval(tick, 30_000);
 }

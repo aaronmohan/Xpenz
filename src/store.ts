@@ -2,7 +2,8 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { Preferences } from '@capacitor/preferences';
 import { addMonths, dayInMonth, monthOf, today, type Day } from './core/date';
-import { emptyState, type Bill, type State } from './core/model';
+import { emptyState, type Bill, type Settings, type State } from './core/model';
+import { EVERY } from './core/remind';
 
 const KEY = 'runway.v1';
 let state: State = emptyState();
@@ -75,6 +76,16 @@ function upgrade(s: State): State {
   };
 }
 
+/** Before 1.5 each reminder had its own switch, all off at first. Keep what was switched on, once a day; otherwise use the defaults. */
+function upgradeSettings(old: Partial<Settings> & { remindHour?: number }): Settings {
+  const { remindHour = 9, ...g } = old;
+  const base = emptyState().settings;
+  if (g.remindEvery !== undefined) return { ...base, ...g };
+  const { remindDaily, remindSalary, remindDue, ...rest } = g;
+  if (!remindDaily && !remindSalary && !remindDue) return { ...base, ...rest };
+  return { ...base, ...rest, remindDaily: !!remindDaily, remindSalary: !!remindSalary, remindDue: !!remindDue, remindEvery: 24, remindFrom: remindDaily ? remindHour : 9, quiet: false };
+}
+
 /** Parse saved or imported data. Returns null unless every part the maths relies on is sound. */
 export function readState(text: string): State | null {
   const isDay = (d: unknown) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
@@ -84,13 +95,13 @@ export function readState(text: string): State | null {
     const d = JSON.parse(text) as State;
     if (d?.v !== 1) return null;
     const e = emptyState();
-    const raw: State = { ...e, ...d, settings: { ...e.settings, ...d.settings } };
+    const raw: State = { ...e, ...d, settings: upgradeSettings(d.settings ?? {}) };
     if (![raw.txs, raw.cycles, raw.goals, raw.bills, raw.loans].every(Array.isArray)) return null;
     const s = upgrade(raw);
     const g = s.settings;
     const ok =
       isInt(g.income) && isInt(g.payday) && g.payday >= 1 && g.payday <= 31 &&
-      isInt(g.emergencyMonths) && isInt(g.remindHour) && (g.theme === 'dark' || g.theme === 'light') &&
+      isInt(g.emergencyMonths) && EVERY.includes(g.remindEvery) && [g.remindFrom, g.quietFrom, g.quietTo].every((h) => isInt(h) && h >= 0 && h < 24) && (g.theme === 'dark' || g.theme === 'light') &&
       [g.split.needs, g.split.wants, g.split.savings, g.split.emergency].every((n) => isInt(n) && n >= 0) &&
       g.split.needs + g.split.wants + g.split.savings + g.split.emergency === 100 &&
       s.txs.every((t) => isText(t.id) && isText(t.kind) && isDay(t.date) && isInt(t.amount) && !!t.delta && Object.values(t.delta).every(isInt)) &&

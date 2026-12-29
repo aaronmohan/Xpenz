@@ -1,16 +1,18 @@
 import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
-import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { addDays, parts, type Day } from './core/date';
-import { balances, cycleOf, nextPayment, spentOn } from './core/engine';
-import { money } from './core/money';
+import { parts, type Day } from './core/date';
+import { reminders } from './core/remind';
 import type { State } from './core/model';
 import { getNow, getState } from './store';
 
 export const isNative = Capacitor.isNativePlatform();
+
+/** Opening the app answers the reminders already showing. */
+export const clearReminders = () => void (isNative && LocalNotifications.removeAllDeliveredNotifications().catch(() => {}));
 
 export function buzz(kind: 'tick' | 'press' | 'done') {
   if (!isNative || !getState().settings.haptics) return;
@@ -56,41 +58,36 @@ const at = (day: Day, hour: number) => {
   return new Date(y, m - 1, d, hour, 0, 0);
 };
 
-/**
- * Rebuild the reminder queue from the current state. Today's nudge is dropped
- * once something is logged, and nudges stop two weeks after the app was last opened.
- */
+/** Turned off in the phone's settings, or refused when asked. */
+export async function notifyBlocked(): Promise<boolean> {
+  if (!isNative) return false;
+  const { display } = await LocalNotifications.checkPermissions();
+  return display !== 'granted' && display !== 'prompt';
+}
+
+/** Rebuild the reminder queue from the current state, asking for permission the first time. */
+let asked = false;
 async function syncReminders(s: State) {
   const { notifications: old } = await LocalNotifications.getPending();
   if (old.length) await LocalNotifications.cancel({ notifications: old.map((n) => ({ id: n.id })) });
-  const list: LocalNotificationSchema[] = [];
-  const now = getNow();
-  const c = cycleOf(s);
-  if (s.settings.remindDaily) {
-    for (let i = spentOn(s, now) > 0 ? 1 : 0; i < 14; i++)
-      list.push({ id: 100 + i, title: 'What did you spend today?', body: 'Add it now so tomorrow’s limit is right.', schedule: { at: at(addDays(now, i), s.settings.remindHour), allowWhileIdle: true } });
+  const list = reminders(s, getNow(), new Date().getHours());
+  if (!list.length) return;
+  const { display } = await LocalNotifications.checkPermissions();
+  if (display !== 'granted') {
+    if (display !== 'prompt' || asked) return;
+    asked = true;
+    if (!(await askNotify())) return;
   }
-  if (s.settings.remindSalary && c) {
-    for (let i = 0; i < 3; i++)
-      list.push({ id: 200 + i, title: 'Has your salary arrived?', body: 'Open Xpenz to add it and set your new daily limit.', schedule: { at: at(addDays(c.end, i), 10), allowWhileIdle: true } });
-  }
-  if (s.settings.remindDue) {
-    const b = balances(s);
-    const dues = [
-      ...s.bills.map((x) => ({ day: x.next, title: `${x.name} is due today`, body: `${money(x.amount)}. Mark it paid in Xpenz when it’s done.` })),
-      ...s.loans.filter((l) => l.due && nextPayment(b, l) > 0).map((l) => ({ day: l.due!, title: l.dir === 'owed' ? `Pay ${l.person} today` : `${l.person} is due to pay you today`, body: `${money(nextPayment(b, l))}. Record it in Xpenz when it’s done.` })),
-    ].sort((x, y) => (x.day < y.day ? -1 : 1));
-    dues.filter((d) => d.day >= now).slice(0, 40).forEach((d, i) => list.push({ id: 300 + i, title: d.title, body: d.body, schedule: { at: at(d.day, 9), allowWhileIdle: true } }));
-  }
-  const due = list.filter((n) => n.schedule!.at! > new Date());
-  if (due.length) await LocalNotifications.schedule({ notifications: due });
+  // Exact alarms would send people to a system settings page to allow them. A reminder can be a few minutes late.
+  await LocalNotifications.schedule({ notifications: list.map((r, i) => ({ id: 100 + i, title: r.title, body: r.body, isExactNotification: false, schedule: { at: at(r.day, r.hour), allowWhileIdle: true } })) });
 }
 
 let timer = 0;
+let syncing = Promise.resolve();
 export function queueReminders() {
   if (!isNative) return;
   clearTimeout(timer);
-  timer = window.setTimeout(() => syncReminders(getState()).catch(() => {}), 800);
+  timer = window.setTimeout(() => { syncing = syncing.then(() => syncReminders(getState())).catch(() => {}); }, 800);
 }
 
 export async function exportBackup(day: Day) {

@@ -31,6 +31,7 @@ The data shown is made up.
 - **Goals.** Splits your savings between them and shows what each needs a month.
 - **Bills.** Every month, every 2 months or less often. Money for a bill is held back from your daily limit until you pay it.
 - **Loans, both ways.** Who owes you and what you owe, with due dates, part payments and monthly payments.
+- **Reminders.** Every 6 hours and quiet at night, unless you choose other times. They mention any bill, loan or salary that is due.
 - **Light and dark mode.** Switch from the Today screen or Settings.
 - **Guided tour.** Shows every page the first time you open the app, and again from Settings.
 - **Forecast.** Warns you if the money will run out before payday.
@@ -55,7 +56,7 @@ Built with TypeScript, Preact and Capacitor. `src/core` is the money engine, `sr
 | `node tools/demo.mjs` | Retake the screenshots |
 | `.\build-apk.ps1` | Build the signed `Xpenz.apk` |
 
-To release a version, commit the new `Xpenz.apk` and push a tag such as `v1.4`. GitHub then publishes it under Releases. Signing needs `android/runway.keystore` and `android/keystore.properties`, which are not in this repository.
+To release a version, commit the new `Xpenz.apk` and push a tag such as `v1.5`. GitHub then publishes it under Releases and removes the older release. Signing needs `android/runway.keystore` and `android/keystore.properties`, which are not in this repository.
 
 ---
 

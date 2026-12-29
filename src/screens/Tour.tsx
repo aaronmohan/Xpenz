@@ -7,6 +7,7 @@ import { Sample, useStore } from '../store';
 import { calm } from '../ui/kit';
 import { Loans } from './Loans';
 import { Plan } from './Plan';
+import { Reminders } from './Reminders';
 import { sample } from './sample';
 import { Spending } from './Spending';
 import { Today } from './Today';
@@ -31,6 +32,7 @@ export function Tour({ onDone, end }: { onDone: () => void; end: string }) {
       { s: data, view: <Loans />, title: 'Loans', text: 'Who owes you, and what you owe. Set a due date, record part payments, or pay it back every month.' },
       { s: data, view: <InSheet title="Your percentages"><SplitSheet /></InSheet>, title: 'Your percentages', text: 'Choose how much goes to needs, wants, savings and emergencies. Change it any time from Today, Plan or Settings.' },
       { s: data, view: <InSheet title="Salary arrived"><SalarySheet /></InSheet>, title: 'Salary day', text: 'Xpenz asks if your salary has come. Say yes and it adds what you have left, splits it again and sets a new daily limit.' },
+      { s: data, view: <InSheet title="Reminders"><Reminders /></InSheet>, title: 'Reminders', text: 'Xpenz reminds you every 6 hours, and stays quiet at night. Change how often, or turn them off, in Settings.' },
     ];
   }, [now, theme]);
   const last = at === slides.length - 1;

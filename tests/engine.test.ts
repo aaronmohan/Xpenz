@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as E from '../src/core/engine';
 import { readState } from '../src/store';
+import { EVERY, reminderHours, reminders } from '../src/core/remind';
 import { addDays, diffDays, nextPayday, paydayAfterCredit } from '../src/core/date';
 import { money, parseMoney, splitExact, compact } from '../src/core/money';
 import { rebalance, SHARES } from '../src/core/split';
@@ -297,5 +298,44 @@ describe('the ledger', () => {
     expect(E.balances(E.buyGoal(s, 'g', NOW))['goal:g']).toBe(0);
     expect(E.dayPlan(E.buyGoal(s, 'g', NOW), NOW).spent).toBe(0);
     expect(E.balances(E.removeGoal(s, 'g', NOW)).savings).toBe(R(2000));
+  });
+});
+
+describe('reminders', () => {
+  const g = emptyState().settings;
+  it('come every 6 hours by default, but not at night', () => {
+    expect(reminderHours(g)).toEqual([9, 15, 21]);
+    expect(reminderHours({ ...g, quiet: false })).toEqual([3, 9, 15, 21]);
+  });
+  it('follow any choice of interval and quiet hours', () => {
+    for (const remindEvery of EVERY) expect(reminderHours({ ...g, quiet: false, remindEvery })).toHaveLength(24 / remindEvery);
+    expect(reminderHours({ ...g, remindEvery: 4, quietFrom: 13, quietTo: 18 })).toEqual([1, 5, 9, 21]);
+    expect(reminderHours({ ...g, remindEvery: 24, remindFrom: 23 })).toEqual([]);
+    expect(reminderHours({ ...g, quietFrom: 8, quietTo: 8 })).toEqual([3, 9, 15, 21]);
+  });
+  it('start after the current hour and cover two weeks', () => {
+    const r = reminders({ ...begin(5500), settings: { ...begin(5500).settings, remindSalary: false } }, NOW, 15);
+    expect(r[0]).toMatchObject({ day: NOW, hour: 21, title: 'Spent anything?' });
+    expect(r).toHaveLength(1 + 13 * 3);
+  });
+  it('name what is due until it is paid, then ask about the salary', () => {
+    const s: State = { ...begin(5500), bills: [{ id: 'b', name: 'Electricity', amount: R(1400), day: 23, every: 2, next: '2026-12-23' }] };
+    const on = (st: State, day: string) => reminders(st, NOW, 0).find((r) => r.day === day)?.title;
+    expect([on(s, NOW), on(s, '2026-12-23'), on(s, '2026-12-24')]).toEqual(['Spent anything?', 'Electricity is due', 'Electricity is due']);
+    const paid = E.payBill(s, 'b', R(1400), NOW);
+    expect([on(paid, '2026-12-24'), on(paid, '2027-01-01'), on(paid, '2027-02-23')]).toEqual(['Spent anything?', 'Has your salary arrived?', 'Electricity is due']);
+  });
+  it('stop when turned off, and never exceed the limit', () => {
+    const s = begin(5500);
+    expect(reminders({ ...s, settings: { ...g, remindOn: false } }, NOW, 0)).toEqual([]);
+    expect(reminders({ ...s, settings: { ...g, remindEvery: 1, quiet: false } }, NOW, 0)).toHaveLength(100);
+  });
+  it('switch on for people coming from 1.4, unless they had chosen their own', () => {
+    const { remindOn: _a, remindEvery: _b, remindFrom: _c, quiet: _d, quietFrom: _e, quietTo: _f, ...rest } = g;
+    const old = (o: object) => readState(JSON.stringify({ ...begin(5500), settings: { ...rest, income: R(50000), remindDaily: false, remindSalary: false, remindDue: false, remindHour: 21, ...o } }))!.settings;
+    expect(old({})).toMatchObject({ remindOn: true, remindEvery: 6, remindDaily: true, remindSalary: true, remindDue: true });
+    expect(reminderHours(old({ remindDaily: true, remindHour: 22 }))).toEqual([22]);
+    expect(old({ remindDaily: true })).toMatchObject({ remindSalary: false, remindDue: false });
+    expect(readState(JSON.stringify({ ...begin(5500), settings: { ...g, remindEvery: 0 } }))).toBeNull();
   });
 });

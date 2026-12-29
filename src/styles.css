@@ -402,6 +402,7 @@ section.emergency { display: flex; align-items: center; gap: 20px; margin-top: 1
 .set b { font-weight: 600; color: var(--link); }
 .set select { height: 44px; border-radius: 14px; border: 0; background: var(--raise2); padding: 0 12px; }
 .pills + .hint { margin-top: 12px; }
+.hint.times { padding: 12px 0; border-bottom: 1px solid var(--line); }
 
 .credit { margin-top: 28px; text-align: center; font-weight: 500; }
 .credit small { display: block; font-weight: 400; }

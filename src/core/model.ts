@@ -52,9 +52,16 @@ export interface Settings {
   payday: number;
   split: Split;
   emergencyMonths: number;
+  /** Reminders come every `remindEvery` hours counted from `remindFrom`, except in quiet hours. */
+  remindOn: boolean;
+  remindEvery: number;
+  remindFrom: number;
+  quiet: boolean;
+  quietFrom: number;
+  quietTo: number;
+  /** What they are about: spending, salary, and bills and loans. */
   remindDaily: boolean;
   remindSalary: boolean;
-  remindHour: number;
   haptics: boolean;
   remindDue: boolean;
   theme: 'dark' | 'light';
@@ -81,11 +88,16 @@ export const emptyState = (): State => ({
     payday: 1,
     split: { ...DEFAULT_SPLIT },
     emergencyMonths: 6,
-    remindDaily: false,
-    remindSalary: false,
-    remindHour: 21,
+    remindOn: true,
+    remindEvery: 6,
+    remindFrom: 9,
+    quiet: true,
+    quietFrom: 22,
+    quietTo: 8,
+    remindDaily: true,
+    remindSalary: true,
     haptics: true,
-    remindDue: false,
+    remindDue: true,
     theme: 'dark',
   },
   cycles: [],
