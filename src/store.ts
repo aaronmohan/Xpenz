@@ -8,6 +8,7 @@ import { EVERY } from './core/remind';
 const KEY = 'runway.v1';
 let state: State = emptyState();
 let now: Day = today();
+let hour = new Date().getHours();
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
@@ -40,8 +41,11 @@ export async function load() {
 
 export function tick() {
   const d = today();
-  if (d !== now) {
+  const h = new Date().getHours();
+  // The greeting and the day report change with the hour.
+  if (d !== now || h !== hour) {
     now = d;
+    hour = h;
     emit();
   }
 }
@@ -101,9 +105,10 @@ export function readState(text: string): State | null {
     const g = s.settings;
     const ok =
       isInt(g.income) && isInt(g.payday) && g.payday >= 1 && g.payday <= 31 &&
-      isInt(g.emergencyMonths) && EVERY.includes(g.remindEvery) && [g.remindFrom, g.quietFrom, g.quietTo].every((h) => isInt(h) && h >= 0 && h < 24) && (g.theme === 'dark' || g.theme === 'light') &&
+      isInt(g.emergencyMonths) && EVERY.includes(g.remindEvery) && [g.remindFrom, g.quietFrom, g.quietTo, g.reportHour].every((h) => isInt(h) && h >= 0 && h < 24) && (g.theme === 'dark' || g.theme === 'light') &&
       [g.split.needs, g.split.wants, g.split.savings, g.split.emergency].every((n) => isInt(n) && n >= 0) &&
       g.split.needs + g.split.wants + g.split.savings + g.split.emergency === 100 &&
+      (g.fixed === undefined || [g.fixed.wants, g.fixed.savings, g.fixed.emergency].every((n) => isInt(n) && n >= 0)) && (g.name === undefined || isText(g.name)) &&
       s.txs.every((t) => isText(t.id) && isText(t.kind) && isDay(t.date) && isInt(t.amount) && !!t.delta && Object.values(t.delta).every(isInt)) &&
       s.cycles.every((c) => isText(c.id) && isDay(c.start) && isDay(c.end) && (!c.alloc || [c.alloc.needs, c.alloc.wants, c.alloc.savings, c.alloc.emergency].every(isInt))) &&
       s.goals.every((x) => isText(x.id) && isText(x.name) && isInt(x.target) && isDay(x.by)) &&

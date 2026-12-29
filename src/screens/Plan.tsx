@@ -16,7 +16,8 @@ export function Plan() {
   const target = E.emergencyTarget(s);
   const monthly = target / s.settings.emergencyMonths;
   const months = monthly ? b.emergency / monthly : 0;
-  const { split } = s.settings;
+  const { split, fixed } = s.settings;
+  const plan = E.monthlyPlan(s.settings);
   const bills = s.bills.map((x) => ({ ...x, later: x.next >= c.end })).sort((x, y) => (x.next < y.next ? -1 : 1));
   const perMonth = bills.reduce((a, x) => a + x.amount / x.every, 0);
 
@@ -91,10 +92,10 @@ export function Plan() {
 
       <section>
         <h2>Salary</h2>
-        <button type="button" class="splitcard" onClick={() => openSheet('Your percentages', <SplitSheet />)}>
+        <button type="button" class="splitcard" onClick={() => openSheet('Your split', <SplitSheet />)}>
           <span><strong>How {rupees(s.settings.income)} is split</strong><em>Change</em></span>
-          <SplitBar split={split} />
-          <span class="legend">{(['needs', 'wants', 'savings', 'emergency'] as const).map((k) => <span key={k}><i class={k} />{k[0].toUpperCase() + k.slice(1)} {split[k]}%</span>)}</span>
+          <SplitBar split={fixed ? plan : split} />
+          <span class="legend">{(['needs', 'wants', 'savings', 'emergency'] as const).map((k) => <span key={k}><i class={k} />{k[0].toUpperCase() + k.slice(1)} {fixed ? rupees(plan[k]) : `${split[k]}%`}</span>)}</span>
         </button>
         <div class="row">
           <span class="disc"><Icon n="in" size={20} /></span>

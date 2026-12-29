@@ -7,6 +7,9 @@ export type Pot = 'needs' | 'wants' | 'savings' | 'emergency' | `goal:${string}`
 
 export interface Split { needs: number; wants: number; savings: number; emergency: number }
 
+/** Exact sums for each salary. Needs has no sum of its own: it gets whatever is left. */
+export type Fixed = Omit<Split, 'needs'>;
+
 export type TxKind = 'opening' | 'salary' | 'income' | 'expense' | 'lend' | 'repay' | 'borrow' | 'payback' | 'move';
 
 /**
@@ -50,7 +53,11 @@ export interface Loan { id: string; dir: 'lent' | 'owed'; person: string; amount
 export interface Settings {
   income: Paise;
   payday: number;
+  /** Percentages, used unless `fixed` holds exact amounts instead. */
   split: Split;
+  fixed?: Fixed;
+  /** Undefined until asked; empty when they would rather not say. */
+  name?: string;
   emergencyMonths: number;
   /** Reminders come every `remindEvery` hours counted from `remindFrom`, except in quiet hours. */
   remindOn: boolean;
@@ -64,6 +71,9 @@ export interface Settings {
   remindSalary: boolean;
   haptics: boolean;
   remindDue: boolean;
+  /** The day report, ready at `reportHour` whatever the quiet hours are. */
+  remindReport: boolean;
+  reportHour: number;
   theme: 'dark' | 'light';
 }
 
@@ -98,6 +108,8 @@ export const emptyState = (): State => ({
     remindSalary: true,
     haptics: true,
     remindDue: true,
+    remindReport: true,
+    reportHour: 22,
     theme: 'dark',
   },
   cycles: [],

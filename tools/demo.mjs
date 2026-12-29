@@ -23,7 +23,7 @@ const demo = (theme) => {
 async function shot(name, date, steps, theme = 'dark', state = demo(theme)) {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'en-IN' });
   p.setDefaultTimeout(8000);
-  await p.clock.install({ time: new Date(`${date}T10:00:00`) });
+  await p.clock.install({ time: new Date(date.includes('T') ? `${date}:00:00` : `${date}T10:00:00`) });
   await p.clock.resume();
   await p.addInitScript((v) => v === 'null' || (localStorage.getItem('CapacitorStorage.runway.v1') ?? localStorage.setItem('CapacitorStorage.runway.v1', v)), JSON.stringify(state));
   await p.goto('http://localhost:4211/');
@@ -45,8 +45,8 @@ const shots = [
   () => shot('over', day, async (p) => { await spend(p); await btn(p, 'Add expense').click(); await p.waitForSelector('.sheet', { state: 'detached' }); }),
   () => shot('spending', day, (p) => btn(p, 'Spending', true).click()),
   () => shot('plan', day, (p) => btn(p, 'Plan', true).click()),
-  () => shot('percentages', day, async (p) => { await btn(p, 'Change percentages').click(); await p.getByRole('radio', { name: 'Save hard' }).click(); }),
-  () => shot('salary', '2027-01-01', (p) => btn(p, 'Yes, it’s here').click()),
+  () => shot('split', day, async (p) => { await btn(p, 'Change split').click(); await p.getByRole('radio', { name: 'By amount' }).click(); await p.getByLabel('Type Savings amount').fill('2000'); await p.getByLabel('Type Savings amount').blur(); }),
+  () => shot('report', `${day}T22`, async (p) => { await btn(p, 'Spending', true).click(); await p.locator('.report').evaluate((e) => window.scrollTo(0, e.offsetTop - 150)); }),
   () => shot('loans', day, (p) => btn(p, 'Loans', true).click()),
   () => shot('lend', day, async (p) => { await btn(p, 'Loans', true).click(); await btn(p, 'Lend money').click(); await p.getByLabel('Person').fill('Kabir'); await p.getByLabel('Loan amount').fill('1500'); await p.getByRole('radio', { name: 'In a week' }).click(); }),
   () => shot('bill', day, async (p) => { await btn(p, 'Plan', true).click(); await btn(p, /Electricity/).click(); await p.getByRole('menuitem', { name: 'Edit' }).click(); }),

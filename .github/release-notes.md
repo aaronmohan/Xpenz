@@ -2,9 +2,7 @@
 
 New in this version:
 
-- Reminders every 6 hours, at 9 am, 3 pm and 9 pm, and quiet at night
-- Change how often they come, when they start, the quiet hours and what they are about, or turn them off, in Settings
-- Reminders name any bill or loan that is due until you mark it paid
-- Fixed: turning on a reminder could open your phone's "Alarms & reminders" settings page
-
-Recently added: light and dark mode, a guided tour, bills every 2 months or less often, and loans both ways with payments and due dates.
+- Add your name and Xpenz greets you on the home page
+- Split your salary by exact amounts, such as ₹2,000 for savings, as well as by percentage. It's there when you first set up, and any time later
+- A day report on the Spending page from 10 pm: how much more or less you spent than yesterday, what is left from your limit, and what your savings gained
+- A notification when the report is ready. Change its time or turn it off in Settings

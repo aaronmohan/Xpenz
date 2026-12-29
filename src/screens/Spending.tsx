@@ -1,12 +1,13 @@
 import { useState } from 'preact/hooks';
 import { addMonths, fmtLong, fmtMonth, monthOf, type Day } from '../core/date';
-import { monthStats, spentOn } from '../core/engine';
+import { monthlyPlan, monthStats, spentOn } from '../core/engine';
 import { rupees } from '../core/money';
 import { catName, type Tx } from '../core/model';
 import { useStore } from '../store';
 import { MonthBars } from '../ui/charts';
 import { Bar, Roll, Search } from '../ui/kit';
 import { Icon } from '../ui/icons';
+import { DayReport } from './Report';
 import { describe, TxRow } from '../ui/tx';
 
 const PAGE = 60;
@@ -32,8 +33,9 @@ export function Spending() {
 
   const elapsed = month === monthOf(now) ? Number(now.slice(8)) : m.byDay.length;
   const mix = m.needs + m.wants;
-  const plan = s.settings.split.needs + s.settings.split.wants;
-  const planWants = plan ? Math.round((s.settings.split.wants / plan) * 100) : 0;
+  const want = monthlyPlan(s.settings);
+  const plan = want.needs + want.wants;
+  const planWants = plan ? Math.round((want.wants / plan) * 100) : 0;
   const realWants = mix ? Math.round((m.wants / mix) * 100) : 0;
 
   return (
@@ -53,6 +55,7 @@ export function Spending() {
           <p class="big"><Roll value={day ? m.byDay[Number(day.slice(8)) - 1] : m.total} format={rupees} /></p>
           <p class="label">{day ? <button type="button" class="link" onClick={() => setDay(null)}>Show the whole month</button> : m.total ? `About ${rupees(m.total / elapsed)} a day` : 'No spending recorded'}</p>
           <MonthBars month={month} byDay={m.byDay} pick={day} onPick={setDay} today={now} />
+          {!day && month === monthOf(now) && <DayReport />}
           {!day && m.total > 0 && (
             <section>
               <h2>Where it went</h2>

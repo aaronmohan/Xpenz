@@ -2,9 +2,9 @@ import { useRef, useState } from 'preact/hooks';
 import { addDays, addMonths, dayInMonth, diffDays, fmtShort, monthOf, nextPayday, type Day } from './core/date';
 import * as E from './core/engine';
 import { money, parseMoney, rupees, type Paise } from './core/money';
-import { CATEGORIES, uid, type Bill, type Goal, type Loan, type Pot, type Split, type State, type Tx } from './core/model';
+import { CATEGORIES, uid, type Bill, type Fixed, type Goal, type Loan, type Pot, type Split, type State, type Tx } from './core/model';
 import { rebalance, type Share } from './core/split';
-import { LoanForm } from './loans';
+import { Figure, LoanForm } from './loans';
 import { DateChip, days, effect, plain } from './parts';
 import { commit, getState, useStore } from './store';
 import { SplitBar } from './ui/charts';
@@ -74,7 +74,7 @@ function IncomeForm() {
   const [how, setHow] = useState<'split' | 'daily'>('split');
   const [note, setNote] = useState('');
   const amount = parseMoney(v) ?? 0;
-  const a = E.allocate(base, amount);
+  const a = E.allocate(base, amount, undefined, true);
   return (
     <>
       <Amount value={v} set={setV} />
@@ -98,11 +98,12 @@ export function SalarySheet() {
   const [v, setV] = useState(plain(s.settings.income));
   const [typing, setTyping] = useState(false);
   const [split, setSplit] = useState(s.settings.split);
+  const [fixed, setFixed] = useState(s.settings.fixed);
   const [editing, setEditing] = useState(false);
   const amount = parseMoney(v) ?? 0;
   const left = E.leftover(s);
   const pool = Math.max(0, amount + left);
-  const a = E.allocate({ ...s, settings: { ...s.settings, split } }, pool);
+  const a = E.allocate({ ...s, settings: { ...s.settings, split, fixed } }, pool);
   const unpaid = E.unpaidBills(s);
   return (
     <>
@@ -115,14 +116,15 @@ export function SalarySheet() {
             <div><dt>{left < 0 ? 'Overspent last cycle' : 'Left from last cycle'}</dt><dd>{left < 0 ? '' : '+'}{money(left)}</dd></div>
             <div class="total"><dt>To split</dt><dd>{money(pool)}</dd></div>
           </dl>
-          {editing ? <><SplitEditor split={split} set={setSplit} income={pool} /><button type="button" class="ghost" onClick={() => setEditing(false)}>Done</button></> : <><SplitBar split={a} />
+          {editing ? <><SplitEditor split={split} set={setSplit} fixed={fixed} setFixed={setFixed} income={pool} /><button type="button" class="ghost" onClick={() => setEditing(false)}>Done</button></> : <><SplitBar split={a} />
           <dl class="sum shares">
             <div><dt><i class="needs" />Needs</dt><dd>{money(a.needs)}</dd></div>
             <div><dt><i class="wants" />Wants</dt><dd>{money(a.wants)}</dd></div>
             <div><dt><i class="savings" />Savings</dt><dd>{money(a.savings)}</dd></div>
             <div><dt><i class="emergency" />Emergency</dt><dd>{money(a.emergency)}</dd></div>
           </dl>
-          <button type="button" class="ghost" onClick={() => setEditing(true)}>Change percentages</button></>}
+          <button type="button" class="ghost" onClick={() => setEditing(true)}>Change split</button></>}
+          {fixed && pool < E.fixedTotal(fixed) && <p class="hint">This doesn’t cover the amounts you set, so each share is smaller this time.</p>}
           {a.overflow > 0 && <p class="hint">Your emergency fund is full, so {money(a.overflow)} of its share goes to savings.</p>}
           {unpaid.length > 0 && (
             <div class="unpaid">
@@ -131,7 +133,7 @@ export function SalarySheet() {
             </div>
           )}
           <Hold disabled={!amount} onDone={() => {
-            commit(E.creditSalary(E.changeSplit(getState(), split, null), amount, now));
+            commit(E.creditSalary(E.changeSplit(getState(), split, null, fixed), amount, now));
             closeSheet();
             toast(`Salary added. Your daily limit is ${rupees(E.dayPlan(getState(), now).limit)}.`);
           }}>Hold to add {money(amount)}</Hold>
@@ -190,7 +192,7 @@ export function GoalSheet({ goal }: { goal?: Goal }) {
   const ok = !!name.trim() && amount > 0 && by > now;
   const draft: Goal = { id: goal?.id ?? uid(), name: name.trim(), target: amount, by };
   const monthly = ok ? E.goalMonthly(E.balances(s), draft, now) : 0;
-  const share = Math.round((s.settings.income * s.settings.split.savings) / 100);
+  const share = E.monthlyPlan(s.settings).savings;
   return (
     <>
       <Field label="What are you saving for?" value={name} maxLength={30} autocapitalize="sentences" placeholder="Goa trip" onInput={(e) => setName(e.currentTarget.value)} />
@@ -276,7 +278,55 @@ const STARTS: { id: string; name: string; split: Split }[] = [
 ];
 const same = (a: Split, b: Split) => NAMES.every(([k]) => a[k] === b[k]);
 
-export function SplitEditor({ split, set, income }: { split: Split; set: (s: Split) => void; income: Paise }) {
+export const splitFits = (fixed: Fixed | undefined, income: Paise) => !fixed || E.fixedTotal(fixed) <= income;
+
+export function SplitEditor({ split, set, fixed, setFixed, income }: { split: Split; set: (s: Split) => void; fixed?: Fixed; setFixed: (f: Fixed | undefined) => void; income: Paise }) {
+  // Coming back to amounts finds them as they were left. At first they are the percentages, in round hundreds.
+  const last = useRef(fixed);
+  const round = (n: number) => Math.floor((income * n) / 1_000_000) * 10_000;
+  const mode = (m: 'percent' | 'amount') => {
+    if (m === 'percent') { last.current = fixed ?? last.current; setFixed(undefined); }
+    else if (!fixed) setFixed(last.current && splitFits(last.current, income) ? last.current : { wants: round(split.wants), savings: round(split.savings), emergency: round(split.emergency) });
+  };
+  return (
+    <div class="splits">
+      <Pills label="Split by" value={fixed ? 'amount' : 'percent'} onPick={mode} options={[{ id: 'percent', name: 'By percentage' }, { id: 'amount', name: 'By amount' }]} />
+      {fixed ? <Amounts fixed={fixed} set={setFixed} income={income} /> : <Percents split={split} set={set} income={income} />}
+    </div>
+  );
+}
+
+function Amounts({ fixed, set, income }: { fixed: Fixed; set: (f: Fixed) => void; income: Paise }) {
+  const rest = income - E.fixedTotal(fixed);
+  const step = income > 10_000_000 ? 50_000 : 10_000;
+  return (
+    <>
+      <SplitBar split={{ needs: Math.max(0, rest), ...fixed }} />
+      <div class="split needs" role="group" aria-label="Needs">
+        <span class="grow"><strong>Needs</strong><small>{rest < 0 ? <span class="late">You’ve set {money(-rest)} more than the {money(income)} there is.</span> : 'Whatever is left, for food, travel, bills'}</small></span>
+        <b class="num">{money(Math.max(0, rest))}</b>
+      </div>
+      {NAMES.filter(([k]) => k !== 'needs').map(([key, name, what]) => {
+        const k = key as keyof Fixed;
+        const put = (v: Paise) => set({ ...fixed, [k]: v });
+        return (
+          <div key={k} class={`split ${k}`} role="group" aria-label={name}>
+            <span class="grow"><strong>{name}</strong><small>for {what}</small></span>
+            <AmountBox name={name} value={fixed[k]} set={put} />
+            <input type="range" min={0} max={Math.max(step, income)} step={step} value={fixed[k]} aria-label={`${name} amount`} style={{ '--v': `${income ? Math.min(100, (fixed[k] / income) * 100) : 0}%` }}
+              onInput={(e) => { const v = Math.max(0, Math.min(Number(e.currentTarget.value), fixed[k] + Math.max(0, rest))); put(v); e.currentTarget.value = String(v); }} />
+          </div>
+        );
+      })}
+    </>
+  );
+}
+function AmountBox({ name, value, set }: { name: string; value: Paise; set: (v: Paise) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  return <div class="amount-box" onFocusOut={() => setText(null)}><Figure label={`Type ${name} amount`} value={text ?? plain(value)} set={(t) => { setText(t); set(parseMoney(t) ?? 0); }} /></div>;
+}
+
+function Percents({ split, set, income }: { split: Split; set: (s: Split) => void; income: Paise }) {
   // Shares set by hand, oldest first, and the split as it was when the current one was first touched.
   // Working from that starting point means dragging out and back returns to the same place.
   const touched = useRef<Share[]>([]);
@@ -289,7 +339,7 @@ export function SplitEditor({ split, set, income }: { split: Split; set: (s: Spl
     set(rebalance(base.current, k, v, touched.current));
   };
   return (
-    <div class="splits">
+    <>
       <Chips label="Start from" value={STARTS.find((p) => same(p.split, split))?.id ?? ''} options={STARTS} onPick={(id) => { touched.current = []; set(STARTS.find((p) => p.id === id)!.split); }} />
       <SplitBar split={split} />
       {NAMES.map(([k, name, what]) => (
@@ -301,7 +351,7 @@ export function SplitEditor({ split, set, income }: { split: Split; set: (s: Spl
           <input type="range" min={0} max={100} step={1} value={split[k]} aria-label={`${name} percent`} style={{ '--v': `${split[k]}%` }} onInput={(e) => change(k, Number(e.currentTarget.value))} />
         </div>
       ))}
-    </div>
+    </>
   );
 }
 function Percent({ name, value, set }: { name: string; value: number; set: (v: number) => void }) {
@@ -319,15 +369,29 @@ export function SplitSheet() {
   const { s, now } = useStore();
   const [base] = useState(s);
   const [split, set] = useState(s.settings.split);
+  const [fixed, setFixed] = useState(s.settings.fixed);
   const [when, setWhen] = useState<'now' | 'next'>('now');
-  const after = E.changeSplit(base, split, when === 'now' ? now : null);
-  const changed = !same(split, base.settings.split);
+  const after = E.changeSplit(base, split, when === 'now' ? now : null, fixed);
+  const old = base.settings.fixed;
+  const changed = fixed ? !old || same({ needs: 0, ...fixed }, { needs: 0, ...old }) === false : !!old || !same(split, base.settings.split);
   return (
     <>
-      <SplitEditor split={split} set={set} income={s.settings.income} />
+      <SplitEditor split={split} set={set} fixed={fixed} setFixed={setFixed} income={s.settings.income} />
       <Pills label="When it starts" value={when} onPick={setWhen} options={[{ id: 'now', name: 'This month too' }, { id: 'next', name: 'From next salary' }]} />
-      <p class="effect" aria-live="polite">{!changed ? 'What you set stays put. The others adjust to make 100%.' : when === 'next' ? 'This month’s money stays where it is.' : effect(base, after, now, false)}</p>
-      <Submit disabled={!changed} after={closeSheet} onSubmit={() => commitUndoable(E.changeSplit(getState(), split, when === 'now' ? now : null), 'Percentages changed')}>Save percentages</Submit>
+      <p class="effect" aria-live="polite">{!changed ? (fixed ? 'These exact amounts are set aside from each salary.' : 'What you set stays put. The others adjust to make 100%.') : when === 'next' ? 'This month’s money stays where it is.' : effect(base, after, now, false)}</p>
+      <Submit disabled={!changed || !splitFits(fixed, s.settings.income)} after={closeSheet} onSubmit={() => commitUndoable(E.changeSplit(getState(), split, when === 'now' ? now : null, fixed), 'Split changed')}>Save split</Submit>
+    </>
+  );
+}
+
+export const NAME_FIELD = { maxLength: 24, autocapitalize: 'words', autocomplete: 'given-name', enterkeyhint: 'done' } as const;
+export function NameSheet() {
+  const { s } = useStore();
+  const [v, setV] = useState(s.settings.name ?? '');
+  return (
+    <>
+      <Field label="What should we call you?" {...NAME_FIELD} value={v} onInput={(e) => setV(e.currentTarget.value)} />
+      <Submit after={closeSheet} onSubmit={() => { const c = getState(); commit({ ...c, settings: { ...c.settings, name: v.trim() } }); }}>Save name</Submit>
     </>
   );
 }

@@ -29,7 +29,7 @@ export function describe(s: State, t: Tx): { icon: string; title: string; sub: s
     case 'payback': return { icon: 'lent', title: `Paid ${t.note}`, sub: 'Loan payment', sign: '−' };
     case 'repay': return { icon: 'repaid', title: `${t.note} paid back`, sub: 'Returned to where it came from', sign: '+' };
     case 'move': {
-      if (t.resplit) return { icon: 'move', title: 'Percentages changed', sub: 'This month’s money shared out again', sign: '' };
+      if (t.resplit) return { icon: 'move', title: 'Split changed', sub: 'This month’s money shared out again', sign: '' };
       const from = keys.find((k) => t.delta[k]! < 0)!;
       const to = keys.find((k) => t.delta[k]! > 0)!;
       return { icon: 'move', title: `${potName(s, from)} to ${potName(s, to)}`, sub: t.note ?? 'Moved', sign: '' };

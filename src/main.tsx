@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { Root } from './app';
 import { clearReminders, queueReminders, setup } from './native';
 import { getState, load, setSaveErrorHandler, subscribe, tick } from './store';
-import { back, toast } from './ui/shell';
+import { back, closeFree, go, openSettings, toast } from './ui/shell';
 import { applyTheme } from './ui/theme';
 import './styles.css';
 
@@ -28,7 +28,7 @@ async function boot() {
       setTimeout(() => sk.remove(), 450);
     }
   }
-  setup({ onResume: () => { tick(); clearReminders(); queueReminders(); }, onBack: back });
+  setup({ onOpen: (tab) => { if (tab && getState().ready) { closeFree(); openSettings(false); go(tab); } }, onResume: () => { tick(); clearReminders(); queueReminders(); }, onBack: back });
   subscribe(queueReminders);
   clearReminders();
   queueReminders();

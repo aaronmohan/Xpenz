@@ -7,7 +7,7 @@ export const seeded = () => {
   const ex = (d, amt, pot, cat, note) => tx('expense', `2026-12-${d}`, R(amt), { [pot]: -R(amt) }, { cat, note });
   return {
     v: 1, ready: true,
-    settings: { income: R(50000), payday: 1, split: { needs: 50, wants: 20, savings: 20, emergency: 10 }, emergencyMonths: 6, remindDaily: false, remindSalary: false, remindHour: 21, haptics: true },
+    settings: { income: R(50000), payday: 1, split: { needs: 50, wants: 20, savings: 20, emergency: 10 }, emergencyMonths: 6, remindDaily: false, remindSalary: false, remindHour: 21, haptics: true, name: 'Aaron' },
     cycles: [{ id: 'c1', start: '2026-12-01', end: '2027-01-01', salary: R(50000) }],
     goals: [{ id: 'g1', name: 'Goa trip', target: R(30000), by: '2027-05-01' }, { id: 'g2', name: 'New phone', target: R(18000), by: '2027-03-01' }, { id: 'g3', name: 'Headphones', target: R(4000), by: '2027-02-01' }],
     bills: [{ id: 'b1', name: 'Rent', amount: R(9000), day: 3, paidIn: ['c1'] }, { id: 'b2', name: 'Electricity', amount: R(1400), day: 23, paidIn: [] }],

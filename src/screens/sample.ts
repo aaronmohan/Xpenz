@@ -8,7 +8,7 @@ const R = (n: number) => n * 100;
 export function sample(now: Day, theme: State['settings']['theme']): State {
   const d = (ago: number) => addDays(now, -ago);
   const blank = emptyState();
-  let s = E.start({ ...blank, settings: { ...blank.settings, theme } }, { income: R(50000), payday: 1, split: blank.settings.split, onHand: R(50000), savings: R(4000), emergency: R(58000), now: d(18) });
+  let s = E.start({ ...blank, settings: { ...blank.settings, theme, name: '' } }, { income: R(50000), payday: 1, split: blank.settings.split, onHand: R(50000), savings: R(4000), emergency: R(58000), now: d(18) });
   s = E.postponeSalary(s, addDays(now, 12));
   s = { ...s, goals: [
     { id: 'a', name: 'Goa trip', target: R(24000), by: addDays(now, 120) },

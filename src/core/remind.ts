@@ -14,7 +14,9 @@ export function reminderHours(g: When): number[] {
   return Array.from({ length: 24 / g.remindEvery }, (_, i) => (g.remindFrom + i * g.remindEvery) % 24).filter((h) => !quiet(h)).sort((x, y) => x - y);
 }
 
-export interface Reminder { day: Day; hour: number; title: string; body: string }
+const NUDGE: [string, string] = ['Spent anything?', 'Add it now so your daily limit stays right.'];
+
+export interface Reminder { day: Day; hour: number; title: string; body: string; tab?: 'spending' }
 
 /**
  * Reminders from `now` on. Each says the most useful thing for its day: a payment due,
@@ -37,16 +39,27 @@ export function reminders(s: State, now: Day, hourNow: number, max = 100): Remin
     if (due.length > 1) return [`${due.length} payments are due`, `${due.map((d) => d.name).join(', ')}. Mark them in Xpenz when they’re done.`];
     if (due.length) return [due[0].mine ? `${due[0].name} is due` : `${due[0].name} is due to pay you`, `${money(due[0].amount)}. Mark it in Xpenz when it’s done.`];
     if (g.remindSalary && day >= c.end && (soon || day === c.end)) return ['Has your salary arrived?', 'Open Xpenz to add it and set your new daily limit.'];
-    return g.remindDaily && soon ? ['Spent anything?', 'Add it now so your daily limit stays right.'] : null;
+    return g.remindDaily && soon ? NUDGE : null;
   };
 
+  const report = (day: Day): Reminder => ({ day, hour: g.reportHour, title: 'Your day report is ready', body: 'See what you spent today next to yesterday.', tab: 'spending' });
   const out: Reminder[] = [];
   for (let i = 0; i < 100 && out.length < max; i++) {
     const day = addDays(now, i);
     const t = text(day, i < 14);
-    if (t) for (const hour of hours) if ((i || hour > hourNow) && out.length < max) out.push({ day, hour, title: t[0], body: t[1] });
+    const today: Reminder[] = t ? hours.map((hour) => ({ day, hour, title: t[0], body: t[1] })) : [];
+    if (g.remindReport && i < 14) {
+      // One notification at that hour is enough, unless something is due.
+      if (t?.[0] === NUDGE[0]) today.splice(0, today.length, ...today.filter((r) => r.hour !== g.reportHour));
+      today.push(report(day));
+    }
+    today.sort((x, y) => x.hour - y.hour);
+    for (const r of today) if ((i || r.hour > hourNow) && out.length < max) out.push(r);
   }
   return out;
 }
+
+/** The greeting for an hour of the day. Late night still counts as evening. */
+export const greeting = (h: number) => (h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening');
 
 export const hourName = (h: number) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;

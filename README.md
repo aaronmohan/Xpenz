@@ -16,9 +16,9 @@ Open the file on your phone and allow installing from this source when asked. Th
 | :---: | :---: | :---: | :---: |
 | <img src="docs/plan.png" width="200" alt="Emergency fund shown as a filling heart, with savings goals and bills"> | <img src="docs/bill.png" width="200" alt="Electricity bill set to come every 2 months"> | <img src="docs/loans.png" width="200" alt="Money lent to people, with one loan overdue and part paid"> | <img src="docs/lend.png" width="200" alt="A loan slip: 1,500 rupees lent to Kabir, due in a week"> |
 
-| Your percentages | Salary day | Light mode | The tour |
+| Split by amount | Day report | Light mode | The tour |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/percentages.png" width="200" alt="Sliders for needs, wants, savings and emergency percentages"> | <img src="docs/salary.png" width="200" alt="Salary added to what was left and split again"> | <img src="docs/light.png" width="200" alt="Today screen in light mode"> | <img src="docs/tour.png" width="200" alt="A guided tour with the app pages side by side"> |
+| <img src="docs/split.png" width="200" alt="Exact amounts for wants, savings and emergency, with the rest going to needs"> | <img src="docs/report.png" width="200" alt="Evening report comparing today's spending with yesterday"> | <img src="docs/light.png" width="200" alt="Today screen in light mode"> | <img src="docs/tour.png" width="200" alt="A guided tour with the app pages side by side"> |
 
 The data shown is made up.
 
@@ -26,7 +26,8 @@ The data shown is made up.
 
 - **Daily limit.** Spend too much today and the extra comes off the coming days, evenly. Spend less and they go up.
 - **Salary day.** Asks if your salary has arrived, adds what you have left, and splits the total again.
-- **Your own percentages.** Needs, wants, savings and emergency, changed any time.
+- **Your own split.** Share your salary by percentage, or set exact amounts such as ₹2,000 for savings. Needs gets the rest.
+- **Day report.** From 10 pm, see how today's spending compares with yesterday, and what your savings gained.
 - **Emergency fund.** Builds up to a target of 3 to 12 months of needs, then sends its share to savings.
 - **Goals.** Splits your savings between them and shows what each needs a month.
 - **Bills.** Every month, every 2 months or less often. Money for a bill is held back from your daily limit until you pay it.
@@ -40,7 +41,7 @@ The data shown is made up.
 
 - Free money `S = needs + wants - payments due before payday`, days to payday `D` (today included), spent today `x`.
 - Today's limit is `(S + x) / D`. Going over by `e` lowers each remaining day by `e / (D - 1)`.
-- Salary day: `pool = salary + what is left`, split by percentage with the largest-remainder method, so no paisa is lost.
+- Salary day: `pool = salary + what is left`, split by percentage with the largest-remainder method, so no paisa is lost. With exact amounts, needs gets the pool minus those amounts.
 - Goals share the savings in proportion to what each needs per month.
 - Spending pace is an exponentially weighted mean of finished days (weight 0.3).
 
@@ -56,7 +57,7 @@ Built with TypeScript, Preact and Capacitor. `src/core` is the money engine, `sr
 | `node tools/demo.mjs` | Retake the screenshots |
 | `.\build-apk.ps1` | Build the signed `Xpenz.apk` |
 
-To release a version, commit the new `Xpenz.apk` and push a tag such as `v1.5`. GitHub then publishes it under Releases and removes the older release. Signing needs `android/runway.keystore` and `android/keystore.properties`, which are not in this repository.
+To release a version, commit the new `Xpenz.apk` and push a tag such as `v1.6`. GitHub then publishes it under Releases and removes the older release. Signing needs `android/runway.keystore` and `android/keystore.properties`, which are not in this repository.
 
 ---
 

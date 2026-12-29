@@ -1,11 +1,13 @@
+import { useState } from 'preact/hooks';
 import { diffDays, fmtLong, fmtShort, relDayIn } from '../core/date';
 import * as E from '../core/engine';
 import { money, rupees } from '../core/money';
 import type { Loan } from '../core/model';
-import { AddSheet, askLater, MoveSheet, SalarySheet, SplitSheet } from '../sheets';
+import { AddSheet, askLater, MoveSheet, NAME_FIELD, SalarySheet, SplitSheet } from '../sheets';
+import { greeting } from '../core/remind';
 import { commit, getState, useStore } from '../store';
 import { Runway } from '../ui/charts';
-import { Bar, Roll } from '../ui/kit';
+import { Bar, Field, Roll } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { commitUndoable, go, openSettings, openSheet } from '../ui/shell';
 import { switchTheme } from '../ui/theme';
@@ -43,13 +45,14 @@ export function Today() {
   return (
     <main>
       <section class={`hero${over ? ' over' : ''}`}>
-        <header><h1>{fmtLong(now)}</h1><span><button type="button" class="icon" aria-label={s.settings.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={switchTheme}><Icon n={s.settings.theme === 'dark' ? 'sun' : 'moon'} /></button><button type="button" class="icon" aria-label="Settings" onClick={() => openSettings(true)}><Icon n="gear" /></button></span></header>
+        <header><div><h1>{greeting(new Date().getHours())}{s.settings.name ? `, ${s.settings.name}` : ''}</h1><small>{fmtLong(now)}</small></div><span><button type="button" class="icon" aria-label={s.settings.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={switchTheme}><Icon n={s.settings.theme === 'dark' ? 'sun' : 'moon'} /></button><button type="button" class="icon" aria-label="Settings" onClick={() => openSettings(true)}><Icon n="gear" /></button></span></header>
         <p class="hero-label">{over ? 'Over for today' : due ? 'Left until your salary' : 'Left for today'}</p>
         <p class="hero-num" style={{ '--n': rupees(Math.abs(p.left)).length }}><Roll value={Math.abs(p.left)} format={rupees} /></p>
         <p class="hero-sub">{rupees(p.spent)} spent of {rupees(p.limit)}</p>
         <Runway days={E.runway(s, now)} limit={p.limit} caption={caption} />
       </section>
 
+      {s.settings.name === undefined && <AskName />}
       {due && (
         <section class="ask">
           <h2>Has your salary arrived?</h2>
@@ -94,7 +97,7 @@ export function Today() {
       )}
 
       <section>
-        <h2>Your money <button type="button" class="link" onClick={() => openSheet('Your percentages', <SplitSheet />)}>Change percentages</button></h2>
+        <h2>Your money <button type="button" class="link" onClick={() => openSheet('Your split', <SplitSheet />)}>Change split</button></h2>
         <div class="pots">
           <Pot name="Needs" amount={b.needs} f={share('needs')} tone="needs" sub={p.billsHeld ? `${rupees(p.billsHeld)} held for payments` : 'Left this cycle'} />
           <Pot name="Wants" amount={b.wants} f={share('wants')} tone="wants" sub="Left this cycle" />
@@ -110,6 +113,19 @@ export function Today() {
         </button>
       )}
     </main>
+  );
+}
+
+/** Shown once to people who set up Xpenz before it asked for a name. */
+function AskName() {
+  const [v, setV] = useState('');
+  const save = (name: string) => { const c = getState(); commit({ ...c, settings: { ...c.settings, name } }); };
+  return (
+    <form class="ask" onSubmit={(e) => { e.preventDefault(); if (v.trim()) save(v.trim()); }}>
+      <h2>What should we call you?</h2>
+      <Field label="Your name, for the greeting" {...NAME_FIELD} value={v} onInput={(e) => setV(e.currentTarget.value)} />
+      <div><button class="primary" disabled={!v.trim()}>Save</button><button type="button" class="ghost" onClick={() => save('')}>No thanks</button></div>
+    </form>
   );
 }
 

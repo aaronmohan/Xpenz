@@ -27,10 +27,10 @@ export function Tour({ onDone, end }: { onDone: () => void; end: string }) {
       { s: data, view: <Today />, title: 'Today', text: 'The big number is what you can still spend today. Each bar is a day: dark ones are spent, pale ones are still to come.' },
       { s: over, view: <Today />, title: 'If you overspend', text: 'The screen turns lime. The extra comes off the days ahead, a little from each, so you still reach payday.' },
       { s: data, view: <InSheet title="New entry"><AddSheet start="450" /></InSheet>, title: 'Add with the + button', text: 'Record what you spent, money you got, or a loan. You see what it does to your limit before you save.' },
-      { s: data, view: <Spending />, title: 'Spending', text: 'Your month by day and by category. Tap a bar to see one day, or search for anything you’ve added.' },
+      { s: data, view: <Spending />, title: 'Spending', text: 'Your month by day and by category. From 10 pm, a report compares your day with yesterday.' },
       { s: data, view: <Plan />, title: 'Plan', text: 'Your emergency fund, savings goals and bills. A bill can come every month, every 2 months or less often, and its money is kept aside.' },
       { s: data, view: <Loans />, title: 'Loans', text: 'Who owes you, and what you owe. Set a due date, record part payments, or pay it back every month.' },
-      { s: data, view: <InSheet title="Your percentages"><SplitSheet /></InSheet>, title: 'Your percentages', text: 'Choose how much goes to needs, wants, savings and emergencies. Change it any time from Today, Plan or Settings.' },
+      { s: data, view: <InSheet title="Your split"><SplitSheet /></InSheet>, title: 'Your split', text: 'Share your salary by percentage, or set exact amounts such as ₹2,000 for savings. Change it any time.' },
       { s: data, view: <InSheet title="Salary arrived"><SalarySheet /></InSheet>, title: 'Salary day', text: 'Xpenz asks if your salary has come. Say yes and it adds what you have left, splits it again and sets a new daily limit.' },
       { s: data, view: <InSheet title="Reminders"><Reminders /></InSheet>, title: 'Reminders', text: 'Xpenz reminds you every 6 hours, and stays quiet at night. Change how often, or turn them off, in Settings.' },
     ];

@@ -5,7 +5,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { parts, type Day } from './core/date';
-import { reminders } from './core/remind';
+import { reminders, type Reminder } from './core/remind';
 import type { State } from './core/model';
 import { getNow, getState } from './store';
 
@@ -23,10 +23,11 @@ export function buzz(kind: 'tick' | 'press' | 'done') {
   p.catch(() => {});
 }
 
-export function setup(o: { onResume: () => void; onBack: () => boolean }) {
+export function setup(o: { onOpen: (tab: Reminder['tab']) => void; onResume: () => void; onBack: () => boolean }) {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && o.onResume());
   if (!isNative) return;
   App.addListener('resume', o.onResume);
+  LocalNotifications.addListener('localNotificationActionPerformed', (e) => o.onOpen(e.notification.extra?.tab));
   App.addListener('backButton', () => {
     if (!o.onBack()) App.minimizeApp();
   });
@@ -79,7 +80,7 @@ async function syncReminders(s: State) {
     if (!(await askNotify())) return;
   }
   // Exact alarms would send people to a system settings page to allow them. A reminder can be a few minutes late.
-  await LocalNotifications.schedule({ notifications: list.map((r, i) => ({ id: 100 + i, title: r.title, body: r.body, isExactNotification: false, schedule: { at: at(r.day, r.hour), allowWhileIdle: true } })) });
+  await LocalNotifications.schedule({ notifications: list.map((r, i) => ({ id: 100 + i, title: r.title, body: r.body, extra: { tab: r.tab }, isExactNotification: false, schedule: { at: at(r.day, r.hour), allowWhileIdle: true } })) });
 }
 
 let timer = 0;

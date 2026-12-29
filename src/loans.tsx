@@ -10,7 +10,7 @@ import { Bar, Chips, Pills, Submit } from './ui/kit';
 import { closeSheet, commitUndoable, openSheet } from './ui/shell';
 
 /** A typed amount, shown with Indian digit grouping. */
-function Figure({ value, set, label, big }: { value: string; set: (v: string) => void; label: string; big?: boolean }) {
+export function Figure({ value, set, label, big }: { value: string; set: (v: string) => void; label: string; big?: boolean }) {
   const [a, b] = value.split('.');
   const shown = value && Number(a || 0).toLocaleString('en-IN') + (b === undefined ? '' : `.${b}`);
   return (

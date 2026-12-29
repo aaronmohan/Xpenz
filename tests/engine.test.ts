@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as E from '../src/core/engine';
 import { readState } from '../src/store';
-import { EVERY, reminderHours, reminders } from '../src/core/remind';
+import { EVERY, greeting, reminderHours, reminders } from '../src/core/remind';
 import { addDays, diffDays, nextPayday, paydayAfterCredit } from '../src/core/date';
 import { money, parseMoney, splitExact, compact } from '../src/core/money';
 import { rebalance, SHARES } from '../src/core/split';
@@ -265,6 +265,7 @@ describe('the ledger', () => {
     for (let run = 0; run < 60; run++) {
       let s = begin(20000, { savings: R(3000), emergency: R(1000) });
       s = { ...s, goals: [{ id: 'g', name: 'G', target: R(9000), by: addDays(NOW, 200) }], bills: [{ id: 'r', name: 'Rent', amount: R(800), day: 25, every: 1, next: '2026-12-25' }] };
+      if (run % 2) s = E.changeSplit(s, DEFAULT_SPLIT, NOW, { wants: R(run * 100), savings: R(2000), emergency: R(run * 50) });
       let now = NOW;
       for (let i = 0; i < 80; i++) {
         const amt = 1 + Math.floor(Math.random() * R(900));
@@ -314,7 +315,7 @@ describe('reminders', () => {
     expect(reminderHours({ ...g, quietFrom: 8, quietTo: 8 })).toEqual([3, 9, 15, 21]);
   });
   it('start after the current hour and cover two weeks', () => {
-    const r = reminders({ ...begin(5500), settings: { ...begin(5500).settings, remindSalary: false } }, NOW, 15);
+    const r = reminders({ ...begin(5500), settings: { ...begin(5500).settings, remindSalary: false, remindReport: false } }, NOW, 15);
     expect(r[0]).toMatchObject({ day: NOW, hour: 21, title: 'Spent anything?' });
     expect(r).toHaveLength(1 + 13 * 3);
   });
@@ -337,5 +338,68 @@ describe('reminders', () => {
     expect(reminderHours(old({ remindDaily: true, remindHour: 22 }))).toEqual([22]);
     expect(old({ remindDaily: true })).toMatchObject({ remindSalary: false, remindDue: false });
     expect(readState(JSON.stringify({ ...begin(5500), settings: { ...g, remindEvery: 0 } }))).toBeNull();
+  });
+});
+
+describe('splitting by amount', () => {
+  const fixed = { wants: R(8000), savings: R(2000), emergency: R(1000) };
+  const by = (onHand: number, o = {}) => begin(onHand, { fixed, ...o });
+  const pots = (s: State) => { const b = E.balances(s); return [b.needs, b.wants, b.savings, b.emergency]; };
+  it('sets aside exactly what was asked, and needs gets the rest', () => {
+    expect(pots(by(50000))).toEqual([R(39000), R(8000), R(2000), R(1000)]);
+    expect(pots(by(43210.57))).toEqual([R(43210.57) - R(11000), R(8000), R(2000), R(1000)]);
+  });
+  it('stays exact on salary day, whatever was left over', () => {
+    const s = E.addExpense(by(50000), { amount: R(12345), date: NOW, pot: 'needs' });
+    const b = E.balances(E.creditSalary(s, R(50000), '2027-01-01'));
+    expect([b.savings, b.emergency, b.wants]).toEqual([R(4000), R(2000), R(8000)]);
+    expect(b.needs).toBe(R(50000) * 2 - R(12345) - R(14000));
+  });
+  it('shares in proportion when there is too little, and for extra income', () => {
+    expect(pots(by(5000))).toEqual([R(3900), R(800), R(200), R(100)]);
+    expect(pots(E.addIncome(by(50000), R(5000), NOW, 'split'))).toEqual([R(42900), R(8800), R(2200), R(1100)]);
+  });
+  it('can be switched on and off mid-month without losing money', () => {
+    const s = begin(50000);
+    const on = E.changeSplit(s, DEFAULT_SPLIT, NOW, fixed);
+    expect(pots(on)).toEqual(pots(by(50000)));
+    expect(pots(E.changeSplit(on, DEFAULT_SPLIT, NOW))).toEqual(pots(s));
+    expect(readState(JSON.stringify(on))!.settings.fixed).toEqual(fixed);
+    expect(readState(JSON.stringify({ ...on, settings: { ...on.settings, fixed: { ...fixed, savings: -1 } } }))).toBeNull();
+  });
+  it('sets the emergency target from what needs really gets', () => {
+    expect(E.emergencyTarget(by(50000))).toBe(R(39000) * 6);
+    expect(E.emergencyTarget(begin(50000))).toBe(R(25000) * 6);
+  });
+});
+
+describe('the day report', () => {
+  const T = addDays(NOW, 1);
+  const spend = (s: State, date: string, n: number, cat = 'food') => E.addExpense(s, { amount: R(n), date, pot: 'needs', cat });
+  it('compares with the day before', () => {
+    const s = spend(spend(spend(begin(20000), NOW, 400), T, 100), T, 200, 'travel');
+    expect(E.dayReport(s, T)).toMatchObject({ spent: R(300), before: R(400), change: -25, top: { id: 'travel', total: R(200) } });
+    expect(E.dayReport(spend(s, T, 300), T).change).toBe(50);
+  });
+  it('makes no comparison without something to compare with', () => {
+    expect(E.dayReport(spend(begin(20000), NOW, 400), NOW)).toMatchObject({ before: null, change: null });
+    expect(E.dayReport(spend(begin(20000), T, 400), T)).toMatchObject({ before: 0, change: null });
+  });
+  it('keeps bills out of the comparison and shows what savings gained', () => {
+    let s: State = { ...begin(20000), goals: [{ id: 'g', name: 'G', target: R(9000), by: addDays(NOW, 200) }], bills: [{ id: 'b', name: 'Rent', amount: R(5000), day: 25, every: 1, next: '2026-12-25' }] };
+    s = E.payBill(spend(s, NOW, 100), 'b', R(5000), T);
+    expect(E.dayReport(s, T)).toMatchObject({ spent: 0, change: -100, other: R(5000), saved: 0, savings: R(6000) });
+    expect(E.dayReport(E.move(s, 'savings', 'goal:g', R(500), T), T).saved).toBe(0);
+    expect(E.dayReport(E.move(s, 'needs', 'savings', R(600), T), T)).toMatchObject({ saved: R(600), savings: R(6600) });
+  });
+  it('is announced once a day at its own hour, even in quiet hours', () => {
+    const s = begin(5500);
+    const on = (st: State) => reminders(st, NOW, 0).filter((r) => r.day === NOW).map((r) => [r.hour, r.tab]);
+    expect(on(s)).toEqual([[9, undefined], [15, undefined], [21, undefined], [22, 'spending']]);
+    expect(on({ ...s, settings: { ...s.settings, reportHour: 21 } })).toEqual([[9, undefined], [15, undefined], [21, 'spending']]);
+    expect(on({ ...s, settings: { ...s.settings, remindReport: false } })).toHaveLength(3);
+  });
+  it('greets by the hour', () => {
+    expect([4, 5, 11, 12, 16, 17, 23].map(greeting)).toEqual(['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening']);
   });
 });

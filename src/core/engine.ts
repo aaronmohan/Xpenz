@@ -1,7 +1,7 @@
 import { addDays, addMonths, dayInMonth, diffDays, eachDay, monthOf, nextPayday, paydayAfterCredit, type Day } from './date';
 import { splitExact, type Paise } from './money';
 import { SHARES } from './split';
-import { uid, type Bill, type Cycle, type Goal, type Loan, type Pot, type Split, type State, type Tx } from './model';
+import { uid, type Bill, type Cycle, type Fixed, type Goal, type Loan, type Pot, type Settings, type Split, type State, type Tx } from './model';
 
 type Balances = Record<string, Paise>;
 
@@ -118,14 +118,31 @@ export function forecast(s: State, now: Day): Forecast | null {
 
 export interface Allocation extends Split { overflow: Paise }
 
-/** What the emergency fund should hold: N months of planned essentials. */
-export const emergencyTarget = (s: State): Paise =>
-  Math.round((s.settings.income * s.settings.split.needs) / 100) * s.settings.emergencyMonths;
+export const fixedTotal = (f: Fixed): Paise => f.wants + f.savings + f.emergency;
 
-/** Split a pool by percentage. Whatever the emergency fund has no room for goes to savings. */
-export function allocate(s: State, pool: Paise, already: Paise = balances(s).emergency): Allocation {
-  const { split } = s.settings;
-  const [needs, wants, savings, emergency] = splitExact(Math.max(0, pool), [split.needs, split.wants, split.savings, split.emergency]);
+/** What each share of a normal month's salary comes to. */
+export function monthlyPlan(g: Pick<Settings, 'income' | 'split' | 'fixed'>): Split {
+  if (g.fixed) return { needs: Math.max(0, g.income - fixedTotal(g.fixed)), wants: g.fixed.wants, savings: g.fixed.savings, emergency: g.fixed.emergency };
+  const of = (n: number) => Math.round((g.income * n) / 100);
+  return { needs: of(g.split.needs), wants: of(g.split.wants), savings: of(g.split.savings), emergency: of(g.split.emergency) };
+}
+
+/** What the emergency fund should hold: N months of planned essentials. */
+export const emergencyTarget = (s: State): Paise => monthlyPlan(s.settings).needs * s.settings.emergencyMonths;
+
+/**
+ * Split a pool by percentage, or by exact amounts with the rest going to needs.
+ * Amounts are set for a whole salary, so a pool too small to cover them, or `extra`
+ * money on top of the salary, is shared in the same proportions instead.
+ * Whatever the emergency fund has no room for goes to savings.
+ */
+export function allocate(s: State, pool: Paise, already: Paise = balances(s).emergency, extra = false): Allocation {
+  const { split, fixed } = s.settings;
+  const total = Math.max(0, pool);
+  const w = fixed ? monthlyPlan(s.settings) : split;
+  const [needs, wants, savings, emergency] = fixed && !extra && total >= fixedTotal(fixed)
+    ? [total - fixedTotal(fixed), fixed.wants, fixed.savings, fixed.emergency]
+    : splitExact(total, [w.needs, w.wants, w.savings, w.emergency]);
   const room = Math.max(0, emergencyTarget(s) - already);
   const kept = Math.min(emergency, room);
   return { needs, wants, savings: savings + emergency - kept, emergency: kept, overflow: emergency - kept };
@@ -178,9 +195,9 @@ const make = (t: Omit<Tx, 'id' | 'at'>): Tx => ({ ...t, id: uid(), at: Date.now(
 
 export function start(
   s: State,
-  o: { income: Paise; payday: number; split: Split; onHand: Paise; savings: Paise; emergency: Paise; now: Day },
+  o: { income: Paise; payday: number; split: Split; fixed?: Fixed; onHand: Paise; savings: Paise; emergency: Paise; now: Day },
 ): State {
-  const base: State = { ...s, ready: true, settings: { ...s.settings, income: o.income, payday: o.payday, split: o.split } };
+  const base: State = { ...s, ready: true, settings: { ...s.settings, income: o.income, payday: o.payday, split: o.split, fixed: o.fixed } };
   const kept = make({ kind: 'opening', date: o.now, amount: o.savings + o.emergency, delta: { savings: o.savings, emergency: o.emergency }, note: 'Already saved' });
   const withKept = o.savings + o.emergency > 0 ? withTx(base, kept) : base;
   const { overflow: _, ...delta } = allocate(withKept, o.onHand);
@@ -217,19 +234,19 @@ function cycleAlloc(s: State, c: Cycle): Split {
     for (const k of SHARES) a[k] += t.delta[k] ?? 0;
     a.needs += t.carried ?? 0;
   }
-  const { needs, wants } = s.settings.split;
+  const { needs, wants } = s.settings.fixed ? monthlyPlan(s.settings) : s.settings.split;
   [a.needs, a.wants] = splitExact(Math.max(0, a.needs + a.wants), needs + wants ? [needs, wants] : [1, 1]);
   return a;
 }
 
 /**
- * Change the percentages. With `now`, this cycle's money is shared out again as
+ * Change the percentages or amounts. With `now`, this cycle's money is shared out again as
  * if they had applied on salary day. Money that is already spent, promised to
  * bills or sitting in goals can't be pulled back, so each pot gives up at most
  * what it still has and the others grow by exactly that much.
  */
-export function changeSplit(s: State, split: Split, now: Day | null): State {
-  const next: State = { ...s, settings: { ...s.settings, split } };
+export function changeSplit(s: State, split: Split, now: Day | null, fixed?: Fixed): State {
+  const next: State = { ...s, settings: { ...s.settings, split, fixed } };
   const c = cycleOf(s);
   if (!now || !c) return next;
   const was = cycleAlloc(s, c);
@@ -272,7 +289,7 @@ export function setPayday(s: State, payday: number, now: Day): State {
 
 export function addIncome(s: State, amount: Paise, date: Day, how: 'split' | 'daily', note?: string): State {
   if (how === 'daily') return withTx(s, make({ kind: 'income', date, amount, note, delta: { wants: amount } }));
-  const { overflow: _, ...delta } = allocate(s, amount);
+  const { overflow: _, ...delta } = allocate(s, amount, undefined, true);
   return withTx(s, make({ kind: 'income', date, amount, note, delta }));
 }
 
@@ -398,6 +415,41 @@ export function monthStats(s: State, month: string): MonthStats {
     cats.set(c, (cats.get(c) ?? 0) + t.amount);
   }
   return { ...r, byDay, byCat: [...cats].map(([id, total]) => ({ id, total })).sort((a, b) => b.total - a.total) };
+}
+
+export interface Report {
+  spent: Paise;
+  /** Spending the day before, or null when that is before Xpenz was set up. */
+  before: Paise | null;
+  /** Percent more or less than the day before. Null when there is nothing to compare with. */
+  change: number | null;
+  top: { id: string; total: Paise } | null;
+  /** Bills, loan payments, and spending from goals or the emergency fund. */
+  other: Paise;
+  /** Change to savings, goals and the emergency fund that day, and their total at its end. */
+  saved: Paise;
+  savings: Paise;
+}
+export function dayReport(s: State, day: Day): Report {
+  const yesterday = addDays(day, -1);
+  const spent = spentOn(s, day);
+  const before = s.cycles.length && s.cycles[0].start <= yesterday ? spentOn(s, yesterday) : null;
+  const cats = new Map<string, Paise>();
+  let other = 0;
+  for (const t of s.txs) {
+    if (t.date !== day) continue;
+    if (isDaily(t)) cats.set(t.cat ?? 'other', (cats.get(t.cat ?? 'other') ?? 0) + t.amount);
+    else if (t.kind === 'expense' || t.kind === 'payback') other += t.amount;
+  }
+  const kept = (b: Balances) => Object.keys(b).reduce((a, k) => (k === 'savings' || k === 'emergency' || k.startsWith('goal:') ? a + b[k] : a), 0);
+  const savings = kept(balances(s, day));
+  const best = [...cats].sort((a, b) => b[1] - a[1])[0];
+  return {
+    spent, before, other, savings,
+    change: before ? Math.round(((spent - before) / before) * 100) : null,
+    top: best ? { id: best[0], total: best[1] } : null,
+    saved: savings - kept(balances(s, yesterday)),
+  };
 }
 
 /** One bar per day of the current cycle: what was spent, then what each coming day can carry. */

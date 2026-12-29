@@ -25,8 +25,8 @@ export function Reminders() {
     if (!(await askNotify().catch(() => false))) toast('Allow notifications for Xpenz in your phone’s settings.');
     check();
   };
-  const Hour = ({ name, k }: { name: string; k: 'remindFrom' | 'quietFrom' | 'quietTo' }) => (
-    <label class="set"><span>{name}</span><select value={g[k]} onChange={(e) => put({ [k]: Number(e.currentTarget.value) })}>{HOURS.map((h) => <option key={h} value={h}>{hourName(h)}</option>)}</select></label>
+  const Hour = ({ name, k }: { name: string; k: 'remindFrom' | 'quietFrom' | 'quietTo' | 'reportHour' }) => (
+    <label class="set"><span>{name}</span><select value={g[k]} onChange={(e) => put({ [k]: Number(e.currentTarget.value) })}>{(k === 'reportHour' ? HOURS.slice(18) : HOURS).map((h) => <option key={h} value={h}>{hourName(h)}</option>)}</select></label>
   );
   const hours = reminderHours(g);
 
@@ -44,8 +44,10 @@ export function Reminders() {
           <div class="set"><span>To add what I spent</span><Toggle label="Spending reminders" on={g.remindDaily} set={(v) => put({ remindDaily: v })} /></div>
           <div class="set"><span>When my salary is due</span><Toggle label="Salary reminders" on={g.remindSalary} set={(v) => put({ remindSalary: v })} /></div>
           <div class="set"><span>When bills and loans are due</span><Toggle label="Bill and loan reminders" on={g.remindDue} set={(v) => put({ remindDue: v })} /></div>
+          <div class="set"><span>When my day report is ready</span><Toggle label="Day report" on={g.remindReport} set={(v) => put({ remindReport: v })} /></div>
         </>
       )}
+      {Hour({ name: 'Day report at', k: 'reportHour' })}
     </>
   );
 }
