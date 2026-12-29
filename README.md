@@ -6,6 +6,12 @@ An offline expense tracker for Android. It turns a monthly salary into one numbe
 - `src/screens`, `src/sheets.tsx`, `src/ui` are the interface.
 - `android` is the native shell (Capacitor).
 
+## Download
+
+[**Download Xpenz.apk**](https://github.com/aaronmohan/Xpenz/raw/main/Xpenz.apk) (version 1.3, about 1 MB, Android 8 or newer)
+
+Open the file on your phone and allow installing from this source when asked. Everything you enter stays on your phone.
+
 ## Commands
 
 | Command | What it does |
@@ -27,3 +33,7 @@ An offline expense tracker for Android. It turns a monthly salary into one numbe
 ## Keep these safe
 
 `android/runway.keystore` and `android/keystore.properties` sign the app. Without them you can't install an update over the existing app. They are ignored by git, so back them up yourself.
+
+---
+
+Developed by Aaron. © 2026 Aaron. All rights reserved.

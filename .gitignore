@@ -4,4 +4,3 @@ shots
 *.keystore
 *.jks
 keystore.properties
-*.apk
