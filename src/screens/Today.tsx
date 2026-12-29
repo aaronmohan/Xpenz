@@ -1,15 +1,16 @@
-import { useEffect, useRef } from 'preact/hooks';
 import { diffDays, fmtLong, fmtShort, relDayIn } from '../core/date';
 import * as E from '../core/engine';
 import { money, rupees } from '../core/money';
+import type { Loan } from '../core/model';
 import { AddSheet, askLater, MoveSheet, SalarySheet, SplitSheet } from '../sheets';
-import { barIcons } from '../native';
 import { commit, getState, useStore } from '../store';
 import { Runway } from '../ui/charts';
 import { Bar, Roll } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { commitUndoable, go, openSettings, openSheet } from '../ui/shell';
+import { switchTheme } from '../ui/theme';
 import { TxRow } from '../ui/tx';
+import { PaySheet } from '../loans';
 
 export function Today() {
   const { s, now } = useStore();
@@ -19,13 +20,6 @@ export function Today() {
   const due = E.salaryDue(s, now);
   const over = p.left < 0;
   const after = p.daysLeft - 1;
-  const hero = useRef<HTMLElement>(null);
-  useEffect(() => {
-    // Older phones keep a black strip behind the status bar; there the icons must stay white.
-    const behindBar = parseFloat(getComputedStyle(hero.current!).paddingTop) > 12;
-    barIcons(over && behindBar);
-    return () => barIcons(false);
-  }, [over]);
   const f = E.forecast(s, now);
   const dayWord = after === 1 ? 'day' : 'days';
 
@@ -38,15 +32,18 @@ export function Today() {
   const since = (pot: 'needs' | 'wants') => s.txs.reduce((a, t) => (t.date >= c.start && t.kind === 'expense' ? a - (t.delta[pot] ?? 0) : a), 0);
   const share = (pot: 'needs' | 'wants') => { const left = Math.max(0, b[pot]); const all = left + since(pot); return all ? left / all : 0; };
   const goals = s.goals.reduce((a, g) => a + E.goalSaved(b, g), 0);
-  const lent = s.loans.reduce((a, l) => a + E.loanLeft(b, l), 0);
+  const sum = (dir: Loan['dir']) => s.loans.reduce((a, l) => (l.dir === dir ? a + E.loanLeft(b, l) : a), 0);
+  const lent = sum('lent');
+  const owed = sum('owed');
   const target = E.emergencyTarget(s);
   const entries = s.txs.filter((t) => t.date === now && t.kind !== 'move').sort((x, y) => y.at - x.at);
-  const bills = E.unpaidBills(s).map((x) => ({ ...x, on: E.billDue(x, c) })).filter((x) => diffDays(now, x.on) <= 7).sort((x, y) => (x.on < y.on ? -1 : 1));
+  const bills = s.bills.filter((x) => diffDays(now, x.next) <= 7).sort((x, y) => (x.next < y.next ? -1 : 1));
+  const debts = s.loans.filter((l) => l.dir === 'owed' && l.due && E.loanLeft(b, l) > 0 && diffDays(now, l.due) <= 7);
 
   return (
     <main>
-      <section ref={hero} class={`hero${over ? ' over' : ''}`}>
-        <header><h1>{fmtLong(now)}</h1><button type="button" class="icon" aria-label="Settings" onClick={() => openSettings(true)}><Icon n="gear" /></button></header>
+      <section class={`hero${over ? ' over' : ''}`}>
+        <header><h1>{fmtLong(now)}</h1><span><button type="button" class="icon" aria-label={s.settings.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={switchTheme}><Icon n={s.settings.theme === 'dark' ? 'sun' : 'moon'} /></button><button type="button" class="icon" aria-label="Settings" onClick={() => openSettings(true)}><Icon n="gear" /></button></span></header>
         <p class="hero-label">{over ? 'Over for today' : due ? 'Left until your salary' : 'Left for today'}</p>
         <p class="hero-num" style={{ '--n': rupees(Math.abs(p.left)).length }}><Roll value={Math.abs(p.left)} format={rupees} /></p>
         <p class="hero-sub">{rupees(p.spent)} spent of {rupees(p.limit)}</p>
@@ -63,7 +60,7 @@ export function Today() {
       {p.short > 0 && (
         <section class="ask">
           <h2>You’re {rupees(p.short)} short until payday</h2>
-          <p>{p.billsHeld > 0 ? `${rupees(p.billsHeld)} is held back for unpaid bills. ` : ''}{b.emergency > 0 ? 'You can cover it from your emergency fund.' : b.savings > 0 ? 'You can cover it from your savings.' : 'It will come out of your next salary first.'}</p>
+          <p>{p.billsHeld > 0 ? `${rupees(p.billsHeld)} is held back for bills and loans due. ` : ''}{b.emergency > 0 ? 'You can cover it from your emergency fund.' : b.savings > 0 ? 'You can cover it from your savings.' : 'It will come out of your next salary first.'}</p>
           {(b.emergency > 0 || b.savings > 0) && <div><button type="button" class="primary" onClick={() => openSheet('Cover the gap', <MoveSheet from={b.emergency > 0 ? 'emergency' : 'savings'} to="needs" verb="Move to daily money" start={Math.min(Math.ceil(p.short / 100) * 100, b.emergency > 0 ? b.emergency : b.savings)} />)}>Cover the gap</button></div>}
         </section>
       )}
@@ -76,14 +73,21 @@ export function Today() {
         {entries.length ? entries.map((t) => <TxRow key={t.id} s={s} t={t} />) : <button type="button" class="empty" onClick={() => openSheet('New entry', <AddSheet />)}>Nothing yet. Add what you spend and your limit adjusts itself.</button>}
       </section>
 
-      {bills.length > 0 && (
+      {bills.length + debts.length > 0 && (
         <section>
-          <h2>Bills due soon</h2>
+          <h2>Due soon</h2>
           {bills.map((x) => (
             <div class="row" key={x.id}>
               <span class="disc"><Icon n="bills" size={20} /></span>
-              <span class="grow"><strong>{x.name}</strong><small>{x.on < now ? `Was due ${fmtShort(x.on)}` : `Due ${relDayIn(x.on, now)}`}, {money(x.amount)}</small></span>
+              <span class="grow"><strong>{x.name}</strong><small>{x.next < now ? `Was due ${fmtShort(x.next)}` : `Due ${relDayIn(x.next, now)}`}, {money(x.amount)}</small></span>
               <button type="button" class="ghost small" onClick={() => commitUndoable(E.payBill(getState(), x.id, x.amount, now), `${x.name} paid`)}>Mark paid</button>
+            </div>
+          ))}
+          {debts.map((l) => (
+            <div class="row" key={l.id}>
+              <span class="disc"><Icon n="lent" size={20} /></span>
+              <span class="grow"><strong>{l.person}</strong><small>{l.due! < now ? `Was due ${fmtShort(l.due!)}` : `Due ${relDayIn(l.due!, now)}`}, {money(E.nextPayment(b, l))}</small></span>
+              <button type="button" class="ghost small" onClick={() => openSheet('Pay a loan', <PaySheet loan={l} />)}>Pay</button>
             </div>
           ))}
         </section>
@@ -92,11 +96,12 @@ export function Today() {
       <section>
         <h2>Your money <button type="button" class="link" onClick={() => openSheet('Your percentages', <SplitSheet />)}>Change percentages</button></h2>
         <div class="pots">
-          <Pot name="Needs" amount={b.needs} f={share('needs')} tone="needs" sub={p.billsHeld ? `${rupees(p.billsHeld)} held for bills` : 'Left this cycle'} />
+          <Pot name="Needs" amount={b.needs} f={share('needs')} tone="needs" sub={p.billsHeld ? `${rupees(p.billsHeld)} held for payments` : 'Left this cycle'} />
           <Pot name="Wants" amount={b.wants} f={share('wants')} tone="wants" sub="Left this cycle" />
           <Pot name="Savings" amount={b.savings + goals} f={b.savings + goals > 0 ? 1 : 0} tone="savings" sub={goals ? `${rupees(goals)} in goals` : 'Free to use for goals'} onClick={() => go('plan')} />
           <Pot name="Emergency" amount={b.emergency} f={target ? b.emergency / target : 0} tone="emergency" sub={`Target ${rupees(target)}`} onClick={() => go('plan')} />
           {lent > 0 && <Pot name="Lent out" amount={lent} tone="lent" sub="To be paid back" onClick={() => go('lent')} />}
+          {owed > 0 && <Pot name="You owe" amount={owed} tone="lent" sub="Loans to pay back" onClick={() => go('lent')} />}
         </div>
       </section>
       {b.needs < 0 !== b.wants < 0 && b.needs + b.wants >= 0 && (

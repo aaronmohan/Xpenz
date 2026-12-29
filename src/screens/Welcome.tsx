@@ -10,7 +10,7 @@ import { Icon } from '../ui/icons';
 import { toast } from '../ui/shell';
 
 export function Welcome() {
-  const { now } = useStore();
+  const { s, now } = useStore();
   const [step, setStep] = useState(0);
   const [income, setIncome] = useState('');
   const [payday, setPayday] = useState(1);
@@ -31,7 +31,7 @@ export function Welcome() {
   const end = nextPayday(now, payday);
   const left = diffDays(now, end);
   const okExtra = [saved, fund].every((x) => !x.trim() || parseMoney(x) !== null);
-  const first = start(emptyState(), { income: inc, payday, split, onHand: parseMoney(hand) ?? 0, savings: parseMoney(saved) ?? 0, emergency: parseMoney(fund) ?? 0, now });
+  const first = start({ ...emptyState(), settings: { ...emptyState().settings, theme: s.settings.theme } }, { income: inc, payday, split, onHand: parseMoney(hand) ?? 0, savings: parseMoney(saved) ?? 0, emergency: parseMoney(fund) ?? 0, now });
   const limit = dayPlan(first, now).limit;
   const ready = [inc > 0, true, okExtra, true][step];
 

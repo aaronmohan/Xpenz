@@ -1,4 +1,4 @@
-import { addDays, dayInMonth, diffDays, eachDay, monthOf, nextPayday, paydayAfterCredit, type Day } from './date';
+import { addDays, addMonths, dayInMonth, diffDays, eachDay, monthOf, nextPayday, paydayAfterCredit, type Day } from './date';
 import { splitExact, type Paise } from './money';
 import { SHARES } from './split';
 import { uid, type Bill, type Cycle, type Goal, type Loan, type Pot, type Split, type State, type Tx } from './model';
@@ -23,20 +23,28 @@ const isDaily = (t: Tx) => t.kind === 'expense' && !t.billId && !!(t.delta.needs
 export const spentOn = (s: State, day: Day): Paise =>
   s.txs.reduce((a, t) => (t.date === day && isDaily(t) ? a + t.amount : a), 0);
 
+/** Bills that fall due before the next salary, plus any that are late. */
 export const unpaidBills = (s: State): Bill[] => {
   const c = cycleOf(s);
-  return c ? s.bills.filter((b) => !b.paidIn.includes(c.id)) : [];
+  return c ? s.bills.filter((b) => b.next < c.end) : [];
 };
+const later = (day: Day, months: number, dom: number): Day => dayInMonth(addMonths(monthOf(day), months), dom);
+const domOf = (day: Day) => Number(day.slice(8));
 
-/** The date a bill falls due inside the current cycle. */
-export function billDue(b: Bill, c: Cycle): Day {
-  const first = dayInMonth(monthOf(c.start), b.day);
-  return first >= c.start ? first : nextPayday(c.start, b.day);
+/** What the next payment on a loan should be: an instalment, or all that is left. */
+export const nextPayment = (b: Balances, l: Loan): Paise => Math.min(loanLeft(b, l), l.monthly ?? Infinity);
+
+/** Money promised before the next salary: unpaid bills, and payments due on what I owe. */
+export function heldBack(s: State): Paise {
+  const c = cycleOf(s);
+  const b = balances(s);
+  const debts = s.loans.reduce((a, l) => (c && l.dir === 'owed' && l.due && l.due < c.end ? a + nextPayment(b, l) : a), 0);
+  return debts + unpaidBills(s).reduce((a, x) => a + x.amount, 0);
 }
 
 /* ---------- the daily limit ----------
  *
- *   S = needs + wants − unpaid bills          money free to spend right now
+ *   S = needs + wants − bills and debts due   money free to spend right now
  *   D = days until payday, counting today
  *   x = spent today
  *
@@ -66,7 +74,7 @@ const perDay = (pool: Paise, days: number): Paise => Math.max(0, Math.floor(pool
 export function dayPlan(s: State, now: Day, extra: Paise = 0): DayPlan {
   const c = cycleOf(s);
   const b = balances(s);
-  const billsHeld = unpaidBills(s).reduce((a, x) => a + x.amount, 0);
+  const billsHeld = heldBack(s);
   const free = b.needs + b.wants - billsHeld - extra;
   const spent = spentOn(s, now) + extra;
   const daysLeft = c ? Math.max(1, diffDays(now, c.end)) : 1;
@@ -161,7 +169,7 @@ export function fundGoals(s: State, amount: Paise, now: Day): { id: string; amou
 
 /* ---------- loans ---------- */
 
-export const loanLeft = (b: Balances, l: Loan): Paise => b[`lent:${l.id}`] ?? 0;
+export const loanLeft = (b: Balances, l: Loan): Paise => Math.abs(b[`${l.dir}:${l.id}`] ?? 0);
 
 /* ---------- actions: State in, new State out ---------- */
 
@@ -282,46 +290,70 @@ export const move = (s: State, from: Pot, to: Pot, amount: Paise, date: Day, not
   withTx(s, moveTx(from, to, amount, date, note));
 
 export function payBill(s: State, id: string, amount: Paise, date: Day): State {
-  const c = cycleOf(s);
   const bill = s.bills.find((b) => b.id === id);
-  if (!c || !bill || bill.paidIn.includes(c.id)) return s;
-  const next = withTx(s, make({ kind: 'expense', date, amount, cat: 'bills', note: bill.name, billId: id, delta: { needs: -amount } }));
-  return { ...next, bills: s.bills.map((b) => (b.id === id ? { ...b, paidIn: [...b.paidIn, c.id] } : b)) };
+  if (!bill) return s;
+  const next = withTx(s, make({ kind: 'expense', date, amount, cat: 'bills', note: bill.name, billId: id, due: bill.next, delta: { needs: -amount } }));
+  return { ...next, bills: s.bills.map((b) => (b.id === id ? { ...b, next: later(b.next, b.every, b.day) } : b)) };
 }
 
-export function lend(s: State, l: Omit<Loan, 'id'>): State {
+export function lend(s: State, l: Omit<Loan, 'id' | 'dir'>): State {
   const id = uid();
   const next = withTx(s, make({ kind: 'lend', date: l.date, amount: l.amount, loanId: id, note: l.person, delta: { [l.from]: -l.amount, [`lent:${id}`]: l.amount } }));
-  return { ...next, loans: [...s.loans, { ...l, id }] };
+  return { ...next, loans: [...s.loans, { ...l, id, dir: 'lent' }] };
 }
 
-/** Money coming back returns to the pot it was lent from. */
-export function repay(s: State, id: string, amount: Paise, date: Day): State {
+/** Take on a debt. Money that arrives with it goes into a pot; an older loan only records what is owed. */
+export function borrow(s: State, l: Omit<Loan, 'id' | 'dir'>): State {
+  const id = uid();
+  const delta = { ...(l.received === false ? {} : { [l.from]: l.amount }), [`owed:${id}`]: -l.amount };
+  const next = withTx(s, make({ kind: 'borrow', date: l.date, amount: l.amount, loanId: id, note: l.person, delta }));
+  return { ...next, loans: [...s.loans, { ...l, id, dir: 'owed' }] };
+}
+
+/**
+ * Record a payment on a loan, in either direction. Money coming back returns to the
+ * pot it was lent from; money I pay leaves `from`. Instalments move the due date on.
+ */
+export function payLoan(s: State, id: string, amount: Paise, date: Day, from: 'needs' | 'savings' = 'needs'): State {
   const loan = s.loans.find((l) => l.id === id);
   if (!loan) return s;
-  const got = Math.min(amount, loanLeft(balances(s), loan));
-  if (got <= 0) return s;
-  return withTx(s, make({ kind: 'repay', date, amount: got, loanId: id, note: loan.person, delta: { [`lent:${id}`]: -got, [loan.from]: got } }));
+  const left = loanLeft(balances(s), loan);
+  const paid = Math.min(amount, left);
+  if (paid <= 0) return s;
+  const base = { date, amount: paid, loanId: id, note: loan.person, due: loan.due };
+  const tx =
+    loan.dir === 'lent'
+      ? make({ ...base, kind: 'repay', delta: { [`lent:${id}`]: -paid, [loan.from]: paid } })
+      : // Paying off money that never passed through the app is the first time it is seen being spent.
+        make({ ...base, kind: 'payback', cat: loan.received === false ? 'loan' : undefined, delta: { [from]: -paid, [`owed:${id}`]: paid } });
+  const moves = loan.monthly && loan.due && paid < left && paid >= loan.monthly;
+  return { ...withTx(s, tx), loans: moves ? s.loans.map((l) => (l.id === id ? { ...l, due: later(l.due!, 1, l.dueDay ?? domOf(l.due!)) } : l)) : s.loans };
 }
+
+export const editLoan = (s: State, id: string, change: Partial<Pick<Loan, 'due' | 'dueDay' | 'monthly' | 'person'>>): State => ({
+  ...s,
+  loans: s.loans.map((l) => (l.id === id ? { ...l, ...change } : l)),
+});
 
 /**
  * Only entries whose removal leaves everything else meaningful can be deleted.
  * Moves are undone by moving the money back; a bought goal needs its goal to return to.
  */
 export const canDelete = (s: State, t: Tx): boolean =>
-  t.kind === 'income' || t.kind === 'repay' || (t.kind === 'expense' && (!t.goalId || s.goals.some((g) => g.id === t.goalId)));
+  t.kind === 'income' || t.kind === 'repay' || t.kind === 'payback' || (t.kind === 'expense' && (!t.goalId || s.goals.some((g) => g.id === t.goalId)));
 
 export function removeTx(s: State, id: string): State {
   const t = s.txs.find((x) => x.id === id);
   if (!t || !canDelete(s, t)) return s;
-  // A deleted bill payment makes that bill unpaid again, if its cycle is still open.
-  const c = cycleOf(s);
-  const reopen = t.billId && c && t.date >= c.start;
+  // Deleting a payment makes that bill or instalment due again on its old date.
+  const back = <T extends { id: string }>(list: T[], id: string | undefined, key: 'next' | 'due') =>
+    id && t.due ? list.map((x) => (x.id === id && ((x as Record<string, unknown>)[key] ?? '') > t.due! ? { ...x, [key]: t.due } : x)) : list;
   return {
     ...s,
     txs: s.txs.filter((x) => x.id !== id),
     goals: t.goalId ? s.goals.map((g) => (g.id === t.goalId ? { ...g, done: false } : g)) : s.goals,
-    bills: reopen ? s.bills.map((b) => (b.id === t.billId ? { ...b, paidIn: b.paidIn.filter((p) => p !== c.id) } : b)) : s.bills,
+    bills: back(s.bills, t.billId, 'next'),
+    loans: back(s.loans, t.loanId, 'due'),
   };
 }
 
@@ -358,7 +390,7 @@ export function monthStats(s: State, month: string): MonthStats {
   const cats = new Map<string, Paise>();
   const r = { total: 0, needs: 0, wants: 0, other: 0 };
   for (const t of s.txs) {
-    if (t.kind !== 'expense' || monthOf(t.date) !== month) continue;
+    if (!(t.kind === 'expense' || (t.kind === 'payback' && t.cat)) || monthOf(t.date) !== month) continue;
     r.total += t.amount;
     r[t.delta.needs ? 'needs' : t.delta.wants ? 'wants' : 'other'] += t.amount;
     byDay[Number(t.date.slice(8)) - 1] += t.amount;

@@ -9,8 +9,11 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:*" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231558c9'/%3E%3Cpath fill='%23d4ff24' d='M9.500 5h5v14h-5z'/%3E%3C/svg%3E" />
     <title>Xpenz</title>
+    <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; } catch {}</script>
     <style>
       html { background: #030407; }
+      html[data-theme="light"], [data-theme="light"] #skeleton { background: #f5f7fb !important; }
+      [data-theme="light"] #skeleton .r { background: #030407; }
       body { margin: 0; }
       #skeleton { position: fixed; inset: 0; z-index: 50; background: #030407; transition: opacity 0.4s ease, transform 0.4s ease; }
       #skeleton.gone { opacity: 0; pointer-events: none; }

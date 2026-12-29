@@ -3,6 +3,7 @@ import { Root } from './app';
 import { queueReminders, setup } from './native';
 import { getState, load, setSaveErrorHandler, subscribe, tick } from './store';
 import { back, toast } from './ui/shell';
+import { applyTheme } from './ui/theme';
 import './styles.css';
 
 /* 5. Skeleton handoff: index.html paints the shape of the Today screen at once;
@@ -17,6 +18,7 @@ async function boot() {
     return;
   }
   setSaveErrorHandler(() => toast('That change could not be saved. Free up some storage on your phone.'));
+  applyTheme(getState().settings.theme);
   render(<Root />, document.getElementById('app')!);
   const sk = document.getElementById('skeleton');
   if (sk) {

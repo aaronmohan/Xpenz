@@ -1,12 +1,13 @@
 import type { Day } from './date';
 import type { Paise } from './money';
 
-/** Where money can sit. `goal:<id>` and `lent:<id>` are added as they are created. */
-export type Pot = 'needs' | 'wants' | 'savings' | 'emergency' | `goal:${string}` | `lent:${string}`;
+/** Where money can sit. `goal:<id>`, `lent:<id>` and `owed:<id>`
+ * are added as they are created. An `owed` pot is a debt, so its balance is negative. */
+export type Pot = 'needs' | 'wants' | 'savings' | 'emergency' | `goal:${string}` | `lent:${string}` | `owed:${string}`;
 
 export interface Split { needs: number; wants: number; savings: number; emergency: number }
 
-export type TxKind = 'opening' | 'salary' | 'income' | 'expense' | 'lend' | 'repay' | 'move';
+export type TxKind = 'opening' | 'salary' | 'income' | 'expense' | 'lend' | 'repay' | 'borrow' | 'payback' | 'move';
 
 /**
  * One line in the ledger. `delta` says how each pot changes, and a balance is
@@ -23,6 +24,8 @@ export interface Tx {
   cat?: string;
   note?: string;
   billId?: string;
+  /** The due date this payment settled, so deleting it can put the date back. */
+  due?: Day;
   loanId?: string;
   goalId?: string;
   /** Salary only: spendable money left over that was split again with it. */
@@ -34,8 +37,15 @@ export interface Tx {
 /** `alloc` is how this cycle's money was shared out. Cycles saved by version 1.0 don't have it. */
 export interface Cycle { id: string; start: Day; end: Day; salary: Paise; alloc?: Split }
 export interface Goal { id: string; name: string; target: Paise; by: Day; done?: boolean }
-export interface Bill { id: string; name: string; amount: Paise; day: number; paidIn: string[] }
-export interface Loan { id: string; person: string; amount: Paise; date: Day; due?: Day; from: Pot; note?: string }
+/** Comes every `every` months. `next` is the earliest due date not yet paid; `day` survives short months. */
+export interface Bill { id: string; name: string; amount: Paise; day: number; every: number; next: Day }
+/**
+ * `lent`: they owe me. `owed`: I owe them. `from` is the pot the money left, or for a debt
+ * the pot it went into; `received: false` marks a debt whose money was spent before Xpenz.
+ * With `monthly`, `due` is the next instalment and moves on with each payment, always
+ * to `dueDay` (so the 31st survives February).
+ */
+export interface Loan { id: string; dir: 'lent' | 'owed'; person: string; amount: Paise; date: Day; due?: Day; dueDay?: number; monthly?: Paise; from: Pot; received?: boolean }
 
 export interface Settings {
   income: Paise;
@@ -46,6 +56,8 @@ export interface Settings {
   remindSalary: boolean;
   remindHour: number;
   haptics: boolean;
+  remindDue: boolean;
+  theme: 'dark' | 'light';
 }
 
 export interface State {
@@ -73,6 +85,8 @@ export const emptyState = (): State => ({
     remindSalary: false,
     remindHour: 21,
     haptics: true,
+    remindDue: false,
+    theme: 'dark',
   },
   cycles: [],
   txs: [],
@@ -94,6 +108,6 @@ export const CATEGORIES: Category[] = [
   { id: 'gifts', name: 'Gifts', pot: 'wants' },
   { id: 'other', name: 'Other', pot: 'wants' },
 ];
-export const catName = (id?: string) => CATEGORIES.find((c) => c.id === id)?.name ?? 'Other';
+export const catName = (id?: string) => (id === 'loan' ? 'Loan payments' : (CATEGORIES.find((c) => c.id === id)?.name ?? 'Other'));
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

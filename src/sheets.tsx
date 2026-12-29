@@ -1,60 +1,35 @@
 import { useRef, useState } from 'preact/hooks';
-import { addDays, addMonths, dayInMonth, diffDays, fmtShort, monthOf, relDay, type Day } from './core/date';
+import { addDays, addMonths, dayInMonth, diffDays, fmtShort, monthOf, nextPayday, type Day } from './core/date';
 import * as E from './core/engine';
 import { money, parseMoney, rupees, type Paise } from './core/money';
 import { CATEGORIES, uid, type Bill, type Goal, type Loan, type Pot, type Split, type State, type Tx } from './core/model';
 import { rebalance, type Share } from './core/split';
+import { LoanForm } from './loans';
+import { DateChip, days, effect, plain } from './parts';
 import { commit, getState, useStore } from './store';
 import { SplitBar } from './ui/charts';
 import { Amount, Chips, Field, Hold, Keypad, Pills, Submit } from './ui/kit';
 import { Icon } from './ui/icons';
 import { closeSheet, commitUndoable, openMenu, toast } from './ui/shell';
 
-const plain = (p: Paise) => (p ? String(p / 100) : '');
-const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
-
-/** What an entry does to today and the days after it, in words. */
-function effect(before: State, after: State, now: Day, isToday: boolean): string {
-  const a = E.dayPlan(before, now);
-  const b = E.dayPlan(after, now);
-  if (b.short > 0) return `That is ${rupees(b.short)} more than you have until payday.`;
-  if (isToday) {
-    if (b.left >= 0) return `Leaves ${rupees(b.left)} for today.`;
-    const over = `${rupees(-b.left)} over today.`;
-    if (b.nextLimit === null || b.nextLimit === b.limit) return over;
-    return `${over} The next ${days(b.daysLeft - 1)} drop from ${rupees(b.limit)} to ${rupees(b.nextLimit)}.`;
-  }
-  if (a.limit === b.limit) return `Your daily limit stays at ${rupees(b.limit)}.`;
-  return `Your daily limit ${b.limit < a.limit ? 'drops' : 'rises'} from ${rupees(a.limit)} to ${rupees(b.limit)}.`;
-}
-
-const DateChip = ({ value, set, max, min, label }: { value: Day; set: (d: Day) => void; max?: Day; min?: Day; label: string }) => {
-  const { now } = useStore();
-  return (
-    <label class="datechip"><span>{value ? relDay(value, now) : label}</span>
-      <input type="date" aria-label={label} value={value} max={max} min={min} onInput={(e) => { const v = e.currentTarget.value; if ((!max || v <= max) && (!min || !v || v >= min)) set(v); }} />
-    </label>
-  );
-};
-
 /* ---------- the + button ---------- */
 
-type Mode = 'expense' | 'income' | 'lend';
-export function AddSheet({ mode = 'expense', edit, pot }: { mode?: Mode; edit?: Tx; pot?: Pot }) {
+type Mode = 'expense' | 'income' | 'loan';
+export function AddSheet({ mode = 'expense', edit, pot, start, dir }: { mode?: Mode; edit?: Tx; pot?: Pot; start?: string; dir?: Loan['dir'] }) {
   const [m, setM] = useState<Mode>(mode);
   return (
     <>
-      {!edit && !pot && <Pills label="Kind of entry" value={m} onPick={setM} options={[{ id: 'expense', name: 'Spent' }, { id: 'income', name: 'Got money' }, { id: 'lend', name: 'Lent' }]} />}
-      {m === 'expense' ? <ExpenseForm edit={edit} fixed={pot} /> : m === 'income' ? <IncomeForm /> : <LendForm />}
+      {!edit && !pot && <Pills label="Kind of entry" value={m} onPick={setM} options={[{ id: 'expense', name: 'Spent' }, { id: 'income', name: 'Got money' }, { id: 'loan', name: 'Loan' }]} />}
+      {m === 'expense' ? <ExpenseForm edit={edit} fixed={pot} start={start} /> : m === 'income' ? <IncomeForm /> : <LoanForm dir={dir} />}
     </>
   );
 }
 
-function ExpenseForm({ edit, fixed }: { edit?: Tx; fixed?: Pot }) {
+function ExpenseForm({ edit, fixed, start = '' }: { edit?: Tx; fixed?: Pot; start?: string }) {
   const { s, now } = useStore();
   // Freeze the starting point, so the preview doesn't count this entry twice once it is saved.
   const [base] = useState(() => (edit ? { ...s, txs: s.txs.filter((t) => t.id !== edit.id) } : s));
-  const [v, setV] = useState(edit ? plain(edit.amount) : '');
+  const [v, setV] = useState(edit ? plain(edit.amount) : start);
   const [cat, setCat] = useState(edit?.cat ?? (fixed ? 'health' : 'food'));
   const [pot, setPot] = useState<Pot>(fixed ?? (edit ? (Object.keys(edit.delta)[0] as Pot) : 'needs'));
   const [date, setDate] = useState(edit?.date ?? now);
@@ -112,39 +87,6 @@ function IncomeForm() {
       <input class="note wide" placeholder="Where is it from?" aria-label="Note" maxLength={60} value={note} onInput={(e) => setNote(e.currentTarget.value)} />
       <Keypad value={v} set={setV} />
       <Submit disabled={!amount} after={closeSheet} onSubmit={() => commit(E.addIncome(getState(), amount, now, how, note.trim() || undefined))}>Add money</Submit>
-    </>
-  );
-}
-
-function LendForm() {
-  const { s, now } = useStore();
-  const [base] = useState(s);
-  const [v, setV] = useState('');
-  const [person, setPerson] = useState('');
-  const [from, setFrom] = useState<'wants' | 'savings' | 'emergency'>('wants');
-  const [due, setDue] = useState('');
-  const amount = parseMoney(v) ?? 0;
-  const have = E.balances(base)[from];
-  const tooMuch = from !== 'wants' && amount > have;
-  const loan = { person: person.trim(), amount, date: now, from, due: due || undefined };
-  return (
-    <>
-      <Amount value={v} set={setV} />
-      <p class="effect" aria-live="polite">
-        {!amount ? 'It returns to the same place when it is paid back.'
-          : tooMuch ? `There is only ${money(have)} there.`
-          : from === 'wants' ? effect(base, E.lend(base, loan), now, false) : `Leaves ${money(have - amount)}. Your daily limit stays the same.`}
-      </p>
-      <Pills label="Lend from" value={from} onPick={setFrom} options={[{ id: 'wants', name: 'Daily money' }, { id: 'savings', name: 'Savings' }, { id: 'emergency', name: 'Emergency' }]} />
-      <div class="pair">
-        <input class="note" placeholder="Who is it for?" aria-label="Person" maxLength={40} list="people" autocapitalize="words" value={person} onInput={(e) => setPerson(e.currentTarget.value)} />
-        <datalist id="people">{[...new Set(s.loans.map((l) => l.person))].map((p) => <option value={p} />)}</datalist>
-        <DateChip label="Due date" value={due} set={setDue} min={now} />
-      </div>
-      <Keypad value={v} set={setV} />
-      <Submit disabled={!amount || !person.trim() || tooMuch} after={closeSheet} onSubmit={() => commit(E.lend(getState(), loan))}>
-        {amount && !person.trim() ? 'Add a name first' : 'Record loan'}
-      </Submit>
     </>
   );
 }
@@ -237,21 +179,6 @@ export function MoveSheet({ from, to, verb, start = 0 }: { from: Pot; to: Pot; v
   );
 }
 
-export function RepaySheet({ loan }: { loan: Loan }) {
-  const { s, now } = useStore();
-  const [left] = useState(() => E.loanLeft(E.balances(s), loan));
-  const [v, setV] = useState(plain(left));
-  const amount = parseMoney(v) ?? 0;
-  return (
-    <>
-      <Amount value={v} set={setV} />
-      <p class="effect" aria-live="polite">{amount > left ? `${loan.person} only owes ${money(left)}.` : amount === left ? 'This settles it.' : `${money(left - amount)} still to come.`}</p>
-      <Keypad value={v} set={setV} />
-      <Submit disabled={!amount || amount > left} after={closeSheet} onSubmit={() => commit(E.repay(getState(), loan.id, amount, now))}>Record payment</Submit>
-    </>
-  );
-}
-
 /* ---------- goals and bills ---------- */
 
 export function GoalSheet({ goal }: { goal?: Goal }) {
@@ -281,23 +208,39 @@ export function GoalSheet({ goal }: { goal?: Goal }) {
   );
 }
 
+const REPEATS = [1, 2, 3, 6, 12];
+export const everyText = (n: number) => (n === 1 ? 'Every month' : n === 12 ? 'Every year' : `Every ${n} months`);
+
 export function BillSheet({ bill }: { bill?: Bill }) {
   const { s, now } = useStore();
   const [base] = useState(s);
   const [name, setName] = useState(bill?.name ?? '');
   const [value, setValue] = useState(bill ? plain(bill.amount) : '');
-  const [day, setDay] = useState(String(bill?.day ?? 5));
+  const [every, setEvery] = useState(bill?.every ?? 1);
+  const [other, setOther] = useState(!!bill && !REPEATS.includes(bill.every));
+  const [next, setNext] = useState(bill?.next ?? nextPayday(now, 5));
   const amount = parseMoney(value) ?? 0;
-  const d = Number(day);
-  const ok = !!name.trim() && amount > 0 && Number.isInteger(d) && d >= 1 && d <= 31;
-  const draft: Bill = { id: bill?.id ?? uid(), name: name.trim(), amount, day: d, paidIn: bill?.paidIn ?? [] };
-  const put = (c: State): State => ({ ...c, bills: bill ? c.bills.map((b) => (b.id === bill.id ? { ...b, ...draft, paidIn: b.paidIn } : b)) : [...c.bills, draft] });
+  const ok = !!name.trim() && amount > 0 && !!next && every >= 1 && every <= 60;
+  // Keep the 31st when the date shown was only pulled back by a short month.
+  const day = bill && next === bill.next ? bill.day : Number(next.slice(8));
+  const draft: Bill = { id: bill?.id ?? uid(), name: name.trim(), amount, day, every, next };
+  const put = (c: State): State => ({ ...c, bills: bill ? c.bills.map((b) => (b.id === bill.id ? draft : b)) : [...c.bills, draft] });
+  const c = E.cycleOf(s);
+  const nowDue = !!c && next < c.end;
   return (
     <>
-      <Field label="Which bill is it?" value={name} maxLength={30} autocapitalize="sentences" placeholder="Rent" onInput={(e) => setName(e.currentTarget.value)} />
-      <Field label="How much each month?" inputMode="decimal" value={value} placeholder="8000" onInput={(e) => setValue(e.currentTarget.value)} />
-      <Field label="Day of the month it’s due" inputMode="numeric" value={day} onInput={(e) => setDay(e.currentTarget.value)} />
-      <p class="effect left" aria-live="polite">{ok ? effect(base, put(base), now, false) : 'Bills are held back from your daily limit, so rent never eats a day’s money.'}</p>
+      <Field label="Which bill is it?" value={name} maxLength={30} autocapitalize="sentences" placeholder="Electricity" onInput={(e) => setName(e.currentTarget.value)} />
+      <Field label="How much is it each time?" inputMode="decimal" value={value} placeholder="1400" onInput={(e) => setValue(e.currentTarget.value)} />
+      <p class="field-label">How often does it come?</p>
+      <Chips label="How often" value={other ? 'other' : String(every)} onPick={(id) => { setOther(id === 'other'); if (id !== 'other') setEvery(Number(id)); }}
+        options={[...REPEATS.map((n) => ({ id: String(n), name: everyText(n) })), { id: 'other', name: 'Other' }]} />
+      {other && <Field label="Months between bills" inputMode="numeric" value={every ? String(every) : ''} onInput={(e) => setEvery(Math.min(60, Number(e.currentTarget.value.replace(/\D/g, ''))))} />}
+      <Field label="When is it due next?" type="date" value={next} onInput={(e) => setNext(e.currentTarget.value)} />
+      <p class="effect left" aria-live="polite">
+        {!ok ? 'Money for a bill is held back from your daily limit until you pay it.'
+          : nowDue ? effect(base, put(base), now, false)
+          : `Due after your next salary, so today’s limit doesn’t change.`}
+      </p>
       <Submit disabled={!ok} after={closeSheet} onSubmit={() => commit(put(getState()))}>{bill ? 'Save changes' : 'Add bill'}</Submit>
     </>
   );
@@ -310,7 +253,7 @@ export function PayBillSheet({ bill }: { bill: Bill }) {
   return (
     <>
       <Amount value={v} set={setV} />
-      <p class="effect">{bill.name} for this month</p>
+      <p class="effect">{bill.name} due {fmtShort(bill.next)}. {bill.every > 1 ? `The next one comes in ${bill.every} months.` : ''}</p>
       <Keypad value={v} set={setV} />
       <Submit disabled={!amount} after={closeSheet} onSubmit={() => commit(E.payBill(getState(), bill.id, amount, now))}>Mark paid</Submit>
     </>

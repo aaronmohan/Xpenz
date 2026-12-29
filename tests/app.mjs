@@ -24,7 +24,7 @@ async function open(date, { state, w = 390, h = 844, reduced } = {}) {
   await page.clock.resume();
   if (state) await page.addInitScript(([k, v]) => localStorage.getItem(k) ?? localStorage.setItem(k, v), [KEY, JSON.stringify(state)]);
   await page.goto(URL);
-  await page.waitForSelector('main');
+  await page.waitForSelector(state?.ready && state.cycles ? 'main' : '.tour');
   page.saved = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
   page.type_ = async (n) => { for (const c of String(n)) await page.locator('.keypad button', { hasText: c === '.' ? '.' : c }).filter({ hasText: new RegExp(`^${c === '.' ? '\\.' : c}$`) }).click(); };
   page.shot = (name) => page.screenshot({ path: `shots/${name}.png` });
@@ -39,7 +39,9 @@ const sheetGone = (p) => p.waitForSelector('.sheet', { state: 'detached' });
 const tests = {
   async 'new user: set up, spend within, overspend, reload'() {
     const p = await open('2026-12-21');
-    await settle(p); await p.shot('01-welcome');
+    await settle(p); await p.shot('00-tour');
+    for (let i = 1; i < 8; i++) { await btn(p, 'Next', true).click(); await p.waitForFunction((n) => document.querySelector('.tour-dots').ariaLabel === `Page ${n} of 8`, i + 1); }
+    await btn(p, 'Set up my money').click(); await settle(p); await p.shot('01-welcome');
     assert.ok(await btn(p, 'Next').isDisabled());
     await p.type_(50000); await btn(p, 'Next').click();
     await settle(p); await p.shot('02-payday'); await btn(p, 'Next').click();
@@ -122,9 +124,18 @@ const tests = {
     await btn(p, 'Create goal').click(); await sheetGone(p); assert.equal((await p.saved()).goals.length, 4);
     await btn(p, /Headphones/).click(); await p.getByRole('menuitem', { name: 'I bought it' }).click(); await settle(p, 300);
     assert.match(await btn(p, /Headphones/).innerText(), /Bought/);
-    await btn(p, 'Add a bill').click(); await p.getByLabel('Which bill is it?').fill('Internet'); await p.getByLabel('How much each month?').fill('700'); await settle(p, 200);
+    await btn(p, 'Add a bill').click(); await p.getByLabel('Which bill is it?').fill('Internet'); await p.getByLabel('How much is it each time?').fill('700'); await p.getByLabel('When is it due next?').fill('2026-12-28'); await settle(p, 200);
     assert.match(await p.locator('.sheet .effect').innerText(), /daily limit drops/);
     await btn(p, 'Add bill').click(); await sheetGone(p);
+    assert.equal((await p.saved()).bills.at(-1).every, 1, 'monthly unless told otherwise');
+    // the 2-month electricity bill: once paid, it comes back in two months
+    await btn(p, /Electricity/).click(); await settle(p, 400); await p.shot('35-bill-menu'); await p.getByRole('menuitem', { name: 'Edit' }).click(); await p.getByRole('radio', { name: 'Every 2 months' }).click(); await settle(p, 300); await p.shot('36-bill-2-months');
+    await btn(p, 'Save changes').click(); await sheetGone(p);
+    assert.match(await btn(p, /Electricity/).innerText(), /every 2 months/);
+    await btn(p, 'Today', true).click(); await btn(p.locator('.row', { hasText: 'Electricity' }), 'Mark paid').click();
+    assert.equal((await p.saved()).bills.find((b) => b.name === 'Electricity').next, '2027-02-23');
+    await btn(p, 'Undo').click(); assert.equal((await p.saved()).bills.find((b) => b.name === 'Electricity').next, '2026-12-23');
+    await btn(p, 'Plan', true).click();
     await btn(p, /is split/).click(); await p.getByRole('slider', { name: 'Wants percent' }).fill('40');
     await p.getByLabel('Type Needs percent').fill('35'); await btn(p, 'More for Savings').click(); await settle(p, 500); await p.shot('34-split');
     assert.match(await p.locator('.sheet .effect').innerText(), /daily limit (rises|drops)/);
@@ -132,13 +143,38 @@ const tests = {
     const x = (await p.saved()).settings.split; assert.equal(x.wants, 40, 'wants stays as set'); assert.equal(x.needs, 35, 'needs stays as typed'); assert.equal(x.needs + x.wants + x.savings + x.emergency, 100);
     return p;
   },
-  async 'lending and settings'() {
+  async 'loans both ways, settings, backup'() {
     const p = await open('2026-12-21', { state: seeded() });
-    await btn(p, 'Lent', true).click(); await settle(p, 700); await p.shot('40-lent'); await p.noOverflow('lent');
-    await btn(p, /Ravi/).click(); await p.getByRole('menuitem', { name: 'They paid me' }).click(); await settle(p, 400); await p.shot('41-repay');
-    await btn(p, 'Record payment').click(); await sheetGone(p); assert.match(await p.locator('main').innerText(), /Settled/);
-    await btn(p, 'Record a loan').click(); await p.type_(500); await p.getByLabel('Person').fill('Kabir'); await settle(p, 300); await p.shot('42-lend');
-    await btn(p, 'Record loan').click(); await sheetGone(p); assert.equal((await p.saved()).loans.length, 3);
+    await btn(p, 'Loans', true).click(); await settle(p, 700); await p.shot('40-loans'); await p.noOverflow('loans');
+    const left = (s, id) => Math.abs(s.txs.reduce((n, x) => n + (x.delta[id] ?? 0), 0));
+    // part of it, by the slider, then the rest
+    const ravi = p.locator('.ticket', { hasText: 'Ravi' });
+    await btn(ravi, 'They paid').click(); await p.getByRole('slider').fill('1000'); await settle(p, 400); await p.shot('41-money-back');
+    assert.match(await p.locator('.slip-foot').innerText(), /₹2,000 still to come/);
+    await btn(p, 'Record payment').click(); await sheetGone(p);
+    assert.equal(left(await p.saved(), 'lent:l1'), R(2000)); assert.match(await ravi.innerText(), /₹1,000 of ₹3,000 paid/);
+    await btn(ravi, 'They paid').click(); await btn(p, 'All of it').click(); await btn(p, 'Record payment').click(); await sheetGone(p);
+    assert.match(await p.locator('main').innerText(), /Settled/);
+    // lend, due in a week
+    await btn(p, 'Lend money').click(); assert.ok(await btn(p, 'Enter the amount').isDisabled());
+    await btn(p, '+500', true).click(); assert.ok(await btn(p, 'Add a name').isDisabled());
+    await p.getByLabel('Person').fill('Kabir'); await p.getByRole('radio', { name: 'In a week' }).click(); await settle(p, 300); await p.shot('42-lend');
+    await btn(p, 'Record loan').click(); await sheetGone(p);
+    { const l = (await p.saved()).loans.at(-1); assert.deepEqual([l.dir, l.amount, l.due], ['lent', R(500), '2026-12-28']); }
+    // a loan I pay back every month: it shows on Today, and paying moves the due date on
+    await p.getByRole('radio', { name: 'I owe', exact: true }).click(); await btn(p, 'Add a loan I owe').click();
+    await p.getByLabel('Person').fill('City Bank'); await p.getByLabel('Loan amount').fill('12000'); await p.getByRole('radio', { name: 'Already spent' }).click();
+    await p.getByRole('radio', { name: 'Every month' }).click(); await p.getByLabel('Monthly payment').fill('2000'); await p.getByRole('radio', { name: 'In a week' }).click(); await settle(p, 300); await p.shot('44-owe');
+    assert.match(await p.locator('.sheet .effect').innerText(), /daily limit drops/);
+    await btn(p, 'Record what I owe').click(); await sheetGone(p); await settle(p, 400); await p.shot('45-i-owe');
+    await btn(p, 'Today', true).click(); const due = p.locator('.row', { hasText: 'City Bank' }).filter({ hasText: 'Due' }); assert.match(await due.innerText(), /28 Dec, ₹2,000/);
+    const limit = await p.locator('.hero-sub').innerText();
+    await btn(due, 'Pay').click(); await settle(p, 400); await p.shot('46-pay'); await btn(p, 'Record payment').click(); await sheetGone(p);
+    { const s = await p.saved(); const l = s.loans.at(-1); assert.equal(left(s, 'owed:' + l.id), R(10000)); assert.equal(l.due, '2027-01-28'); }
+    assert.equal(await due.count(), 0); assert.equal(await p.locator('.hero-sub').innerText(), limit, 'money held back for the payment pays it, so the limit stays');
+    await btn(p, 'Loans', true).click(); await p.getByRole('radio', { name: 'I owe', exact: true }).click(); await btn(p, /City Bank/).first().click(); await settle(p, 400); await p.shot('47-loan-details');
+    await btn(p, 'Change due date').click(); await p.getByRole('radio', { name: 'On payday' }).click(); await btn(p, 'Save date').click(); await sheetGone(p);
+    assert.equal((await p.saved()).loans.at(-1).due, '2027-01-01');
     await btn(p, 'Today').click(); await btn(p, 'Settings').click(); await settle(p, 500); await p.screenshot({ path: 'shots/43-settings.png', fullPage: true }); await p.noOverflow('settings');
     await p.getByRole('switch', { name: 'Vibrate on tap' }).click(); assert.equal((await p.saved()).settings.haptics, false);
     const [dl] = await Promise.all([p.waitForEvent('download'), btn(p, 'Save a backup').click()]);
@@ -157,12 +193,51 @@ const tests = {
     await btn(p, 'Add entry').click(); await p.type_(12345678); await p.waitForTimeout(200); await p.shot('51-small-add');
     await p.noOverflow('small add'); await p.keyboard.press('Escape'); await sheetGone(p);
     await btn(p, 'Change percentages').click(); await p.waitForTimeout(200); await p.shot('53-small-split'); assert.ok(await p.evaluate(() => { const b = document.querySelector('.sheet-body'); return b.scrollWidth <= b.clientWidth; }), 'split editor fits'); await p.keyboard.press('Escape'); await sheetGone(p);
-    for (const t of ['Spending', 'Plan', 'Lent']) { await btn(p, t, true).click(); await p.waitForTimeout(150); await p.noOverflow('small ' + t); await p.shot('52-small-' + t); }
+    for (const t of ['Spending', 'Plan', 'Loans']) { await btn(p, t, true).click(); await p.waitForTimeout(150); await p.noOverflow('small ' + t); await p.shot('52-small-' + t); }
+    await btn(p, 'Lend money').click(); await p.getByLabel('Person').fill('A very long name indeed, of a bank'); await p.getByLabel('Loan amount').fill('12345678'); await p.waitForTimeout(200); await p.shot('54-small-slip');
+    assert.ok(await p.evaluate(() => { const b = document.querySelector('.sheet-body'); return b.scrollWidth <= b.clientWidth; }), 'loan slip fits');
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.sheet .pills button, .bumps button')].filter((b) => b.scrollWidth > b.clientWidth || b.getBoundingClientRect().right > b.parentElement.getBoundingClientRect().right).map((b) => b.textContent)), [], 'slip labels fit'); await p.keyboard.press('Escape'); await sheetGone(p);
+    await btn(p, 'Today', true).click(); await btn(p, 'Settings').click(); await btn(p, 'How Xpenz works').click(); await p.waitForTimeout(300); await p.shot('55-small-tour'); await p.noOverflow('small tour');
+    assert.ok(await p.evaluate(() => [...document.querySelectorAll('.tour article')].every((x) => x.querySelector(':scope > p').getBoundingClientRect().bottom <= document.querySelector('.tour > footer').getBoundingClientRect().top + 1)), 'tour text clears the buttons');
+    await btn(p, 'Skip').click(); assert.equal(await p.locator('.tour').count(), 0);
+    return p;
+  },
+  async 'light and dark mode'() {
+    const p = await open('2026-12-21', { state: seeded() });
+    const bg = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+    assert.equal(await bg(), 'rgb(3, 4, 7)');
+    await btn(p, 'Switch to light mode').click(); await settle(p, 700); assert.equal(await bg(), 'rgb(245, 247, 251)'); await p.screenshot({ path: 'shots/60-light-today.png', fullPage: true });
+    await p.reload(); await p.waitForSelector('main'); assert.equal(await bg(), 'rgb(245, 247, 251)', 'light mode is remembered');
+    // Every piece of text must stand out from what is behind it.
+    const faint = () => p.evaluate(() => {
+      const lum = ([r, g, b]) => { const f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return [...m.slice(0, 3), m[3] ?? 1]; };
+      const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3]));
+      const out = [];
+      const root = document.querySelector('.tour') ?? document.querySelector('.sheet') ?? document.body;
+      for (const el of root.querySelectorAll('*')) {
+        if (![...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || el.closest('.hero, .goal, :disabled, .pills, .heart, .phone') || !el.checkVisibility({ opacityProperty: true })) continue;
+        const layers = []; for (let x = el; x; x = x.parentElement) { const c = rgb(getComputedStyle(x).backgroundColor); if (c[3]) layers.push(c); if (c[3] === 1) break; }
+        const back = layers.reverse().reduce((b, a) => over(a, b), [255, 255, 255]);
+        const l1 = lum(over(rgb(getComputedStyle(el).color), back)), l2 = lum(back), ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        if (ratio < 4.5) out.push(`${el.textContent.trim().slice(0, 30)} ${ratio.toFixed(1)}`);
+      }
+      return out;
+    });
+    for (const mode of ['light', 'dark']) {
+      for (const t of ['Today', 'Spending', 'Plan', 'Loans']) { await btn(p, t, true).click(); await settle(p, 500); assert.deepEqual(await faint(), [], `${mode} ${t}`); }
+      for (const [open, name] of [['Lend money', 'slip'], ['They paid', 'payment']]) { await btn(p, open).first().click(); await settle(p, 500); assert.deepEqual(await faint(), [], `${mode} ${name}`); await p.keyboard.press('Escape'); await sheetGone(p); }
+      await btn(p, 'Today', true).click(); await btn(p, 'Settings').click(); await settle(p, 400); assert.deepEqual(await faint(), [], `${mode} settings`); await p.screenshot({ path: `shots/61-${mode}-settings.png`, fullPage: true });
+      await btn(p, 'How Xpenz works').click(); await btn(p, 'Next', true).click(); await settle(p, 800); await p.shot(`62-${mode}-tour`); await p.keyboard.press('Escape');
+      await p.getByRole('switch', { name: 'Dark mode' }).click(); await settle(p, 700);
+      await btn(p, 'Back', true).click();
+    }
+    assert.equal((await p.saved()).settings.theme, 'light');
     return p;
   },
   async 'unreadable data is kept, not overwritten'() {
     const p = await open('2026-12-21', { state: { v: 1, ready: true, txs: 'broken' } });
-    assert.ok(await p.locator('.welcome').count());
+    await btn(p, 'Skip').click(); assert.ok(await p.locator('.welcome').count());
     assert.match(await p.evaluate(() => localStorage.getItem('CapacitorStorage.runway.v1.unreadable')), /broken/);
     return p;
   },

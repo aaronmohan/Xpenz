@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as E from '../src/core/engine';
+import { readState } from '../src/store';
 import { addDays, diffDays, nextPayday, paydayAfterCredit } from '../src/core/date';
 import { money, parseMoney, splitExact, compact } from '../src/core/money';
 import { rebalance, SHARES } from '../src/core/split';
@@ -72,7 +73,7 @@ describe('daily limit', () => {
     expect(E.dayPlan(s(), NOW, R(777))).toEqual(saved);
   });
   it('holds unpaid bills back, and paying one changes nothing', () => {
-    const b = { ...s(), bills: [{ id: 'r', name: 'Rent', amount: R(1100), day: 25, paidIn: [] }] };
+    const b = { ...s(), bills: [{ id: 'r', name: 'Rent', amount: R(1100), day: 25, every: 1, next: '2026-12-25' }] };
     expect(E.dayPlan(b, NOW).limit).toBe(R(400));
     expect(E.dayPlan(E.payBill(b, 'r', R(1100), NOW), NOW)).toMatchObject({ limit: R(400), spent: 0 });
   });
@@ -174,11 +175,75 @@ describe('lending', () => {
     const before = E.balances(s);
     s = E.lend(s, { person: 'Ravi', amount: R(1000), date: NOW, from: 'savings' });
     expect(E.balances(s).savings).toBe(before.savings - R(1000));
-    s = E.repay(s, s.loans[0].id, R(400), NOW);
+    s = E.payLoan(s, s.loans[0].id, R(400), NOW);
     expect(E.loanLeft(E.balances(s), s.loans[0])).toBe(R(600));
-    s = E.repay(s, s.loans[0].id, R(9999), NOW);
+    s = E.payLoan(s, s.loans[0].id, R(9999), NOW);
     expect(E.balances(s).savings).toBe(before.savings);
     expect(total(s)).toBe(R(10000));
+  });
+});
+
+describe('bills that come every few months', () => {
+  const power = { id: 'e', name: 'Electricity', amount: R(1100), day: 23, every: 2, next: '2026-12-23' };
+  it('is held back only in the cycle it falls due, then skips a month', () => {
+    let s: State = { ...begin(5500 / 0.7), bills: [power] };
+    expect(E.dayPlan(s, NOW).limit).toBe(R(400));
+    s = E.payBill(s, 'e', R(1100), NOW);
+    expect(s.bills[0].next).toBe('2027-02-23');
+    expect(E.dayPlan(s, NOW).limit).toBe(R(400));
+    s = E.creditSalary(s, R(50000), '2027-01-01');
+    expect(E.heldBack(s)).toBe(0);
+    s = E.creditSalary(s, R(50000), '2027-02-01');
+    expect(E.heldBack(s)).toBe(R(1100));
+  });
+  it('stays due when it is missed, and undoing a payment restores the date', () => {
+    const s: State = { ...begin(8000), bills: [power] };
+    expect(E.heldBack(E.creditSalary(s, R(50000), '2027-01-01'))).toBe(R(1100));
+    const paid = E.payBill(s, 'e', R(900), NOW);
+    expect(E.removeTx(paid, paid.txs.at(-1)!.id).bills[0].next).toBe('2026-12-23');
+  });
+  it('keeps the 31st through short months', () => {
+    let s: State = { ...begin(8000), bills: [{ ...power, day: 31, every: 1, next: '2027-01-31' }] };
+    s = E.payBill(s, 'e', 100, NOW);
+    expect(s.bills[0].next).toBe('2027-02-28');
+    expect(E.payBill(s, 'e', 100, NOW).bills[0].next).toBe('2027-03-31');
+  });
+});
+
+describe('money I owe', () => {
+  it('borrowing adds spendable money, but what is due before payday is held back', () => {
+    const s = begin(5500 / 0.7);
+    const later = E.borrow(s, { person: 'Bank', amount: R(1100), date: NOW, from: 'wants', due: '2027-01-20' });
+    expect(E.dayPlan(later, NOW).limit).toBe(R(600));
+    const soon = E.borrow(s, { person: 'Asha', amount: R(1100), date: NOW, from: 'wants', due: '2026-12-28' });
+    expect(E.dayPlan(soon, NOW).limit).toBe(R(500));
+    const paid = E.payLoan(soon, soon.loans[0].id, R(1100), NOW);
+    expect(E.dayPlan(paid, NOW)).toMatchObject({ limit: R(500), spent: 0 });
+    expect(E.loanLeft(E.balances(paid), paid.loans[0])).toBe(0);
+  });
+  it('instalments hold one payment at a time and move the date on', () => {
+    let s = E.borrow(begin(5500 / 0.7), { person: 'Bike loan', amount: R(3000), date: NOW, from: 'wants', received: false, due: '2026-12-28', dueDay: 28, monthly: R(1100) });
+    const id = s.loans[0].id;
+    expect(E.dayPlan(s, NOW).limit).toBe(R(400));
+    s = E.payLoan(s, id, R(1100), NOW);
+    expect(s.loans[0].due).toBe('2027-01-28');
+    expect(E.dayPlan(s, NOW).limit).toBe(R(400));
+    expect(E.monthStats(s, '2026-12').total).toBe(R(1100));
+    expect(E.removeTx(s, s.txs.at(-1)!.id).loans[0].due).toBe('2026-12-28');
+  });
+});
+
+describe('data from version 1.3', () => {
+  it('is brought up to date without changing the daily limit', () => {
+    const s = begin(8000);
+    const id = s.cycles[0].id;
+    const old = JSON.stringify({ ...s, loans: [{ id: 'l', person: 'Ravi', amount: 100, date: NOW, from: 'wants' }], bills: [
+      { id: 'a', name: 'A', amount: 100, day: 25, paidIn: [] }, { id: 'b', name: 'B', amount: 100, day: 25, paidIn: [id] }] });
+    const up = readState(old)!;
+    expect(up.bills).toEqual([{ id: 'a', name: 'A', amount: 100, day: 25, every: 1, next: '2026-12-25' }, { id: 'b', name: 'B', amount: 100, day: 25, every: 1, next: '2027-01-25' }]);
+    expect(up.loans[0].dir).toBe('lent');
+    expect(up.settings.theme).toBe('dark');
+    expect(readState(JSON.stringify(up))).toEqual(up);
   });
 });
 
@@ -198,7 +263,7 @@ describe('the ledger', () => {
   it('conserves money through any sequence of actions', () => {
     for (let run = 0; run < 60; run++) {
       let s = begin(20000, { savings: R(3000), emergency: R(1000) });
-      s = { ...s, goals: [{ id: 'g', name: 'G', target: R(9000), by: addDays(NOW, 200) }], bills: [{ id: 'r', name: 'Rent', amount: R(800), day: 25, paidIn: [] }] };
+      s = { ...s, goals: [{ id: 'g', name: 'G', target: R(9000), by: addDays(NOW, 200) }], bills: [{ id: 'r', name: 'Rent', amount: R(800), day: 25, every: 1, next: '2026-12-25' }] };
       let now = NOW;
       for (let i = 0; i < 80; i++) {
         const amt = 1 + Math.floor(Math.random() * R(900));
@@ -206,21 +271,22 @@ describe('the ledger', () => {
         switch (Math.floor(Math.random() * 10)) {
           case 0: case 1: case 2: s = E.addExpense(s, { amount: amt, date: now, pot: pick(['needs', 'wants', 'emergency'] as const) }); break;
           case 3: s = E.addIncome(s, amt, now, pick(['split', 'daily'] as const)); break;
-          case 4: s = E.lend(s, { person: 'P', amount: amt, date: now, from: pick(['wants', 'savings'] as const) }); break;
-          case 5: if (s.loans.length) s = E.repay(s, pick(s.loans).id, amt, now); break;
+          case 4: if (Math.random() < 0.5) s = E.borrow(s, { person: 'B', amount: amt, date: now, from: 'wants', due: now, monthly: 5000, received: Math.random() < 0.5 }); else s = E.lend(s, { person: 'P', amount: amt, date: now, from: pick(['wants', 'savings'] as const) }); break;
+          case 5: if (s.loans.length) s = E.payLoan(s, pick(s.loans).id, amt, now); break;
           case 6: s = E.removeTx(s, pick(s.txs).id); break;
           case 7: s = E.payBill(s, 'r', amt, now); break;
           case 8: now = addDays(now, 5); if (E.salaryDue(s, now)) s = E.creditSalary(s, R(50000), now); break;
           case 9: if (s.loans.length && Math.random() < 0.3) s = E.removeLoan(s, pick(s.loans).id); break;
         }
         const inflow = s.txs.filter((t) => ['opening', 'salary', 'income'].includes(t.kind)).reduce((a, t) => a + t.amount, 0);
-        const out = s.txs.filter((t) => t.kind === 'expense').reduce((a, t) => a + t.amount, 0);
+        const debts = s.txs.filter((t) => t.kind === 'borrow' && Object.keys(t.delta).length === 1).reduce((a, t) => a + t.amount, 0);
+        const out = debts + s.txs.filter((t) => t.kind === 'expense').reduce((a, t) => a + t.amount, 0);
         expect(total(s)).toBe(inflow - out);
       }
     }
   });
   it('deleting a bill payment makes the bill due again', () => {
-    let s: State = { ...begin(10000), bills: [{ id: 'r', name: 'Rent', amount: R(800), day: 25, paidIn: [] }] };
+    let s: State = { ...begin(10000), bills: [{ id: 'r', name: 'Rent', amount: R(800), day: 25, every: 1, next: '2026-12-25' }] };
     s = E.payBill(s, 'r', R(800), NOW);
     expect(E.unpaidBills(s)).toHaveLength(0);
     expect(E.unpaidBills(E.removeTx(s, s.txs.at(-1)!.id))).toHaveLength(1);

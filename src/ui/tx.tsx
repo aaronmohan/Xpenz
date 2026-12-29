@@ -25,6 +25,8 @@ export function describe(s: State, t: Tx): { icon: string; title: string; sub: s
     case 'opening': return { icon: 'in', title: t.note ?? 'Starting money', sub: 'Set at the start', sign: '+' };
     case 'income': return { icon: 'in', title: t.note || 'Extra money', sub: keys.length > 1 ? 'Split into your pots' : 'Added to daily money', sign: '+' };
     case 'lend': return { icon: 'lent', title: `Lent to ${t.note}`, sub: `From ${potName(s, keys[0]) === 'Wants' ? 'daily money' : potName(s, keys[0]).toLowerCase()}`, sign: '−' };
+    case 'borrow': return { icon: 'repaid', title: `Borrowed from ${t.note}`, sub: keys.length > 1 ? `Added to ${potName(s, keys[0]) === 'Wants' ? 'daily money' : potName(s, keys[0]).toLowerCase()}` : 'Recorded as owed', sign: keys.length > 1 ? '+' : '' };
+    case 'payback': return { icon: 'lent', title: `Paid ${t.note}`, sub: 'Loan payment', sign: '−' };
     case 'repay': return { icon: 'repaid', title: `${t.note} paid back`, sub: 'Returned to where it came from', sign: '+' };
     case 'move': {
       if (t.resplit) return { icon: 'move', title: 'Percentages changed', sub: 'This month’s money shared out again', sign: '' };

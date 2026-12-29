@@ -7,7 +7,9 @@ import { IncomeSheet, PaydaySheet, SplitSheet } from '../sheets';
 import { commit, getState, readState, useStore } from '../store';
 import { Hold, Pills, Toggle } from '../ui/kit';
 import { Icon } from '../ui/icons';
-import { closeSheet, go, openSettings, openSheet, toast } from '../ui/shell';
+import { closeFree, closeSheet, go, openFree, openSettings, openSheet, toast } from '../ui/shell';
+import { switchTheme } from '../ui/theme';
+import { Tour } from './Tour';
 
 const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 
@@ -17,7 +19,7 @@ export function Settings() {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const put = (p: Partial<S>) => { const c = getState(); commit({ ...c, settings: { ...c.settings, ...p } }); };
-  const remind = async (key: 'remindDaily' | 'remindSalary', on: boolean) => {
+  const remind = async (key: 'remindDaily' | 'remindSalary' | 'remindDue', on: boolean) => {
     if (on && !isNative) return toast('Reminders work in the installed app.');
     if (on && !(await askNotify().catch(() => false))) return toast('Allow notifications for Xpenz in your phone’s settings first.');
     put({ [key]: on });
@@ -39,6 +41,11 @@ export function Settings() {
     <main class="page">
       <header class="bar-head"><button type="button" class="icon" aria-label="Back" onClick={() => openSettings(false)}><Icon n="left" /></button><h1>Settings</h1></header>
       <section>
+        <h2>Look and help</h2>
+        <div class="set"><span>Dark mode</span><Toggle label="Dark mode" on={g.theme === 'dark'} set={() => switchTheme()} /></div>
+        <button type="button" class="set" onClick={() => openFree(<Tour onDone={closeFree} end="Done" />)}><span>How Xpenz works</span><b>Take the tour</b></button>
+      </section>
+      <section>
         <h2>Salary</h2>
         <button type="button" class="set" onClick={() => openSheet('Monthly salary', <IncomeSheet />)}><span>Monthly salary</span><b class="num">{rupees(g.income)}</b></button>
         <button type="button" class="set" onClick={() => openSheet('Salary day', <PaydaySheet />)}><span>Salary day</span><b>{ordinal(g.payday)}</b></button>
@@ -54,6 +61,7 @@ export function Settings() {
         <div class="set"><span>Ask what I spent each evening</span><Toggle label="Evening reminder" on={g.remindDaily} set={(v) => remind('remindDaily', v)} /></div>
         {g.remindDaily && <label class="set"><span>Time</span><select value={g.remindHour} onChange={(e) => put({ remindHour: Number(e.currentTarget.value) })}>{[18, 19, 20, 21, 22, 23].map((h) => <option value={h}>{h - 12} pm</option>)}</select></label>}
         <div class="set"><span>Ask about salary on the day</span><Toggle label="Salary reminder" on={g.remindSalary} set={(v) => remind('remindSalary', v)} /></div>
+        <div class="set"><span>Bills and loans on their due day</span><Toggle label="Due day reminder" on={g.remindDue} set={(v) => remind('remindDue', v)} /></div>
         <div class="set"><span>Vibrate on tap</span><Toggle label="Vibrate on tap" on={g.haptics} set={(v) => put({ haptics: v })} /></div>
       </section>
       <section>
@@ -63,7 +71,7 @@ export function Settings() {
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { restore(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
       </section>
       <section>
-        <Hold tone="plain" onDone={() => { commit(emptyState()); openSettings(false); go('today'); }}>Hold to erase everything</Hold>
+        <Hold tone="plain" onDone={() => { commit({ ...emptyState(), settings: { ...emptyState().settings, theme: g.theme } }); openSettings(false); go('today'); }}>Hold to erase everything</Hold>
       </section>
       <footer class="credit">Developed by Aaron<small>© 2026 Aaron. All rights reserved.</small></footer>
     </main>

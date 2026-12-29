@@ -2,7 +2,7 @@ import { diffDays, fmtShort, relDayIn } from '../core/date';
 import * as E from '../core/engine';
 import { compact, money, rupees } from '../core/money';
 import type { Goal } from '../core/model';
-import { AddRow, AddSheet, BillSheet, GoalSheet, MoveSheet, PayBillSheet, SalarySheet, SplitSheet } from '../sheets';
+import { AddRow, AddSheet, BillSheet, everyText, GoalSheet, MoveSheet, PayBillSheet, SalarySheet, SplitSheet } from '../sheets';
 import { getState, useStore } from '../store';
 import { SplitBar } from '../ui/charts';
 import { Heart, TiltRow } from '../ui/kit';
@@ -17,7 +17,8 @@ export function Plan() {
   const monthly = target / s.settings.emergencyMonths;
   const months = monthly ? b.emergency / monthly : 0;
   const { split } = s.settings;
-  const bills = s.bills.map((x) => ({ ...x, on: E.billDue(x, c), paid: x.paidIn.includes(c.id) })).sort((x, y) => Number(x.paid) - Number(y.paid) || (x.on < y.on ? -1 : 1));
+  const bills = s.bills.map((x) => ({ ...x, later: x.next >= c.end })).sort((x, y) => (x.next < y.next ? -1 : 1));
+  const perMonth = bills.reduce((a, x) => a + x.amount / x.every, 0);
 
   const goalMenu = (g: Goal, saved: number): MenuItem[] => [
     ...(g.done ? [] : [
@@ -70,18 +71,18 @@ export function Plan() {
       </section>
 
       <section>
-        <h2>Monthly bills {bills.length > 0 && <span class="num">{rupees(bills.reduce((a, x) => a + x.amount, 0))}</span>}</h2>
+        <h2>Bills {bills.length > 0 && <span class="num">{rupees(perMonth)} a month</span>}</h2>
         {bills.map((x) => (
-          <button type="button" class={`row${x.paid ? ' done' : ''}`} key={x.id} aria-haspopup="menu" onClick={(e) => openMenu(e, [
-            ...(x.paid ? [] : [
+          <button type="button" class={`row${x.later ? ' done' : ''}`} key={x.id} aria-haspopup="menu" onClick={(e) => openMenu(e, [
+            ...[
               { label: `Paid ${money(x.amount)}`, run: () => commitUndoable(E.payBill(getState(), x.id, x.amount, now), `${x.name} paid`) },
               { label: 'Paid a different amount', run: () => openSheet(`Pay ${x.name}`, <PayBillSheet bill={x} />) },
-            ]),
+            ],
             { label: 'Edit', run: () => openSheet('Edit bill', <BillSheet bill={x} />) },
             { label: 'Remove', danger: true, run: () => commitUndoable({ ...getState(), bills: getState().bills.filter((y) => y.id !== x.id) }, `${x.name} removed`) },
           ])}>
-            <span class={`disc${x.paid ? ' plus' : ''}`}><Icon n={x.paid ? 'check' : 'bills'} size={20} /></span>
-            <span class="grow"><strong>{x.name}</strong><small>{x.paid ? 'Paid this cycle' : x.on < now ? `Was due ${fmtShort(x.on)}` : `Due ${relDayIn(x.on, now)}`}</small></span>
+            <span class="disc"><Icon n="bills" size={20} /></span>
+            <span class="grow"><strong>{x.name}</strong><small>{x.next < now ? `Was due ${fmtShort(x.next)}` : `Due ${relDayIn(x.next, now)}`}{x.every > 1 ? `, ${everyText(x.every).toLowerCase()}` : ''}</small></span>
             <span class="num">{money(x.amount)}</span>
           </button>
         ))}
