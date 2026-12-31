@@ -9,6 +9,8 @@ import { Heart, TiltRow } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { commitUndoable, openMenu, openSheet, type MenuItem } from '../ui/shell';
 
+import { HelpButton } from './Help';
+
 export function Plan() {
   const { s, now } = useStore();
   const b = E.balances(s);
@@ -35,7 +37,7 @@ export function Plan() {
 
   return (
     <main class="page">
-      <header class="bar-head"><h1>Plan</h1></header>
+      <header class="bar-head"><h1>Plan</h1><HelpButton tab="plan" /></header>
 
       <section class="emergency">
         <Heart level={target ? b.emergency / target : 0}>{target ? Math.floor(Math.min(1, b.emergency / target) * 100) : 0}%</Heart>
@@ -87,7 +89,7 @@ export function Plan() {
             <span class="num">{money(x.amount)}</span>
           </button>
         ))}
-        <AddRow onClick={() => openSheet('New bill', <BillSheet />)}>Add a bill</AddRow>
+        <AddRow name="add-bill" onClick={() => openSheet('New bill', <BillSheet />)}>Add a bill</AddRow>
       </section>
 
       <section>

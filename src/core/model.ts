@@ -127,6 +127,8 @@ export const CATEGORIES: Category[] = [
   { id: 'bills', name: 'Bills', pot: 'needs' },
   { id: 'health', name: 'Health', pot: 'needs' },
   { id: 'eatingout', name: 'Eating out', pot: 'wants' },
+  { id: 'clothes', name: 'Clothes', pot: 'wants' },
+  { id: 'movies', name: 'Movies', pot: 'wants' },
   { id: 'shopping', name: 'Shopping', pot: 'wants' },
   { id: 'fun', name: 'Fun', pot: 'wants' },
   { id: 'gifts', name: 'Gifts', pot: 'wants' },

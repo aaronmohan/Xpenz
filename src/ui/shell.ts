@@ -10,13 +10,11 @@ export interface MenuItem { label: string; run: () => void; danger?: boolean }
 interface UI {
   tab: Tab;
   settings: boolean;
-  /** Covers everything, for the tour. */
-  full: ComponentChildren | null;
   sheet: { body: ComponentChildren; label: string; key: number } | null;
   menu: { x: number; y: number; items: MenuItem[] } | null;
   toast: { text: string; undo?: () => void; key: number } | null;
 }
-let ui: UI = { tab: 'today', settings: false, full: null, sheet: null, menu: null, toast: null };
+let ui: UI = { tab: 'today', settings: false, sheet: null, menu: null, toast: null };
 const subs = new Set<() => void>();
 const set = (p: Partial<UI>) => {
   ui = { ...ui, ...p };
@@ -37,8 +35,6 @@ export const go = (tab: Tab) => { if (ui.tab !== tab) { buzz('tick'); set({ tab,
 export const openSettings = (on: boolean) => { set({ settings: on, menu: null }); window.scrollTo(0, 0); };
 export const openSheet = (label: string, body: ComponentChildren) => set({ sheet: { body, label, key: ++key }, menu: null, toast: null });
 export const dropSheet = (k: number) => { if (ui.sheet?.key === k) set({ sheet: null }); };
-export const openFree = (body: ComponentChildren) => set({ full: body });
-export const closeFree = () => set({ full: null });
 export const closeMenu = () => set({ menu: null });
 export function openMenu(e: MouseEvent, items: MenuItem[]) {
   buzz('tick');
@@ -79,7 +75,6 @@ export const closeSheet = () => shut?.();
 /** Android back: menu, then sheet, then settings, then Today. False means leave the app. */
 export function back(): boolean {
   if (ui.menu) closeMenu();
-  else if (ui.full) closeFree();
   else if (ui.sheet) closeSheet();
   else if (ui.settings) openSettings(false);
   else if (ui.tab !== 'today' && getState().ready) go('today');

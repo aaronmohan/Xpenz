@@ -31,9 +31,9 @@ export function DayReport() {
       <p class="report-head">{headline}</p>
       <div class="cat now"><span>{ready ? 'Today' : 'Yesterday'}</span><span class="num">{rupees(r.spent)}</span><Bar f={r.spent / top} tone="savings" /></div>
       {r.before !== null && <div class="cat"><span>{ready ? 'Yesterday' : 'The day before'}</span><span class="num">{rupees(r.before)}</span><Bar f={r.before / top} tone="cat-bar" /></div>}
+      {r.byCat.length > 0 && <dl class="sum cats">{r.byCat.map((c) => <div key={c.id}><dt>{catName(c.id)}</dt><dd>{rupees(c.total)}</dd></div>)}</dl>}
       <dl class="sum">
         {left !== null && <div><dt>{left < 0 ? 'Over your limit' : 'Left from your limit'}</dt><dd>{rupees(Math.abs(left))}</dd></div>}
-        {r.top && <div><dt>Most went on</dt><dd>{catName(r.top.id)}, {rupees(r.top.total)}</dd></div>}
         {r.other > 0 && <div><dt>Bills and other payments</dt><dd>{rupees(r.other)}</dd></div>}
         <div><dt>Savings and emergency<small>{r.saved ? `${r.saved > 0 ? 'Up' : 'Down'} ${money(Math.abs(r.saved))}${pct ? `, ${Math.abs(pct)}%` : ''}` : 'No change'}</small></dt><dd>{rupees(r.savings)}</dd></div>
       </dl>

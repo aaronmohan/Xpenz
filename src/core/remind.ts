@@ -42,7 +42,7 @@ export function reminders(s: State, now: Day, hourNow: number, max = 100): Remin
     return g.remindDaily && soon ? NUDGE : null;
   };
 
-  const report = (day: Day): Reminder => ({ day, hour: g.reportHour, title: 'Your day report is ready', body: 'See what you spent today next to yesterday.', tab: 'spending' });
+  const report = (day: Day): Reminder => addDays(day, 1).slice(8) === '01' ? { day, hour: g.reportHour, title: 'Your month report is ready', body: 'See what you spent on each category this month.', tab: 'spending' } : ({ day, hour: g.reportHour, title: 'Your day report is ready', body: 'See what you spent today next to yesterday.', tab: 'spending' });
   const out: Reminder[] = [];
   for (let i = 0; i < 100 && out.length < max; i++) {
     const day = addDays(now, i);

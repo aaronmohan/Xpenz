@@ -7,6 +7,7 @@ import { AddRow, AddSheet } from '../sheets';
 import { useStore } from '../store';
 import { Bar, Pills, Roll } from '../ui/kit';
 import { openSheet } from '../ui/shell';
+import { HelpButton } from './Help';
 
 export function Loans() {
   const { s, now } = useStore();
@@ -23,7 +24,7 @@ export function Loans() {
 
   return (
     <main class="page">
-      <header class="bar-head"><h1>Loans</h1></header>
+      <header class="bar-head"><h1>Loans</h1><HelpButton tab="lent" /></header>
       <div class="pad"><Pills label="Which loans" value={dir} onPick={setDir} options={[{ id: 'lent', name: 'They owe me' }, { id: 'owed', name: 'I owe' }]} /></div>
       <p class="label">{lent ? 'To be paid back to you' : 'For you to pay back'}</p>
       <p class="big"><Roll value={total(dir)} format={rupees} /></p>

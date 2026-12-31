@@ -148,6 +148,32 @@ export function allocate(s: State, pool: Paise, already: Paise = balances(s).eme
   return { needs, wants, savings: savings + emergency - kept, emergency: kept, overflow: emergency - kept };
 }
 
+export interface Quota { id: keyof Split; left: Paise; used: Paise; total: Paise }
+
+/**
+ * What is left of each part since money was last shared out, and what it started with.
+ * Spending, lending and loan payments use a part up, and money paid back undoes that.
+ * Other income and moves between parts change what it started with instead, so
+ * total = left + used always holds. Goals count as savings.
+ */
+export function quotas(s: State): { parts: Quota[]; left: Paise; total: Paise } {
+  const from = s.txs.findLastIndex((t) => t.kind === 'salary' || (t.kind === 'opening' && 'needs' in t.delta));
+  const partOf = (k: string) => (k.startsWith('goal:') ? 'savings' : k);
+  const left: Balances = { needs: 0, wants: 0, savings: 0, emergency: 0 };
+  const used: Balances = { ...left };
+  s.txs.forEach((t, i) => {
+    const uses = i > from && (t.kind === 'expense' || t.kind === 'lend' || t.kind === 'repay' || t.kind === 'payback');
+    for (const k in t.delta) {
+      const p = partOf(k);
+      if (!(p in left)) continue;
+      left[p] += t.delta[k as Pot]!;
+      if (uses) used[p] -= t.delta[k as Pot]!;
+    }
+  });
+  const parts = SHARES.map((id) => { const u = Math.max(0, used[id]); return { id, left: left[id], used: u, total: left[id] + u }; });
+  return { parts, left: parts.reduce((a, x) => a + x.left, 0), total: parts.reduce((a, x) => a + x.total, 0) };
+}
+
 /** Spendable money still there when the salary lands. May be negative after overspending. */
 export const leftover = (s: State): Paise => {
   const b = balances(s);
@@ -423,7 +449,8 @@ export interface Report {
   before: Paise | null;
   /** Percent more or less than the day before. Null when there is nothing to compare with. */
   change: number | null;
-  top: { id: string; total: Paise } | null;
+  /** Daily spending by category, largest first. */
+  byCat: { id: string; total: Paise }[];
   /** Bills, loan payments, and spending from goals or the emergency fund. */
   other: Paise;
   /** Change to savings, goals and the emergency fund that day, and their total at its end. */
@@ -443,11 +470,10 @@ export function dayReport(s: State, day: Day): Report {
   }
   const kept = (b: Balances) => Object.keys(b).reduce((a, k) => (k === 'savings' || k === 'emergency' || k.startsWith('goal:') ? a + b[k] : a), 0);
   const savings = kept(balances(s, day));
-  const best = [...cats].sort((a, b) => b[1] - a[1])[0];
   return {
     spent, before, other, savings,
     change: before ? Math.round(((spent - before) / before) * 100) : null,
-    top: best ? { id: best[0], total: best[1] } : null,
+    byCat: [...cats].map(([id, total]) => ({ id, total })).sort((a, b) => b.total - a.total),
     saved: savings - kept(balances(s, yesterday)),
   };
 }

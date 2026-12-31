@@ -429,4 +429,4 @@ export function PaydaySheet() {
   );
 }
 
-export const AddRow = ({ children, onClick }: { children: string; onClick: () => void }) => <button type="button" class="row add" onClick={onClick}><span class="disc"><Icon n="plus" size={20} /></span><strong>{children}</strong></button>;
+export const AddRow = ({ children, onClick, name = '' }: { children: string; onClick: () => void; name?: string }) => <button type="button" class={`row add ${name}`} onClick={onClick}><span class="disc"><Icon n="plus" size={20} /></span><strong>{children}</strong></button>;

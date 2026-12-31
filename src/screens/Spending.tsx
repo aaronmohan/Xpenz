@@ -1,12 +1,15 @@
 import { useState } from 'preact/hooks';
 import { addMonths, fmtLong, fmtMonth, monthOf, type Day } from '../core/date';
-import { monthlyPlan, monthStats, spentOn } from '../core/engine';
+import { monthStats, spentOn } from '../core/engine';
 import { rupees } from '../core/money';
-import { catName, type Tx } from '../core/model';
+import type { Tx } from '../core/model';
 import { useStore } from '../store';
 import { MonthBars } from '../ui/charts';
-import { Bar, Roll, Search } from '../ui/kit';
+import { Roll, Search } from '../ui/kit';
 import { Icon } from '../ui/icons';
+import { MonthGraph, monthDone } from './Graph';
+import { HelpButton } from './Help';
+import { Quota } from './Money';
 import { DayReport } from './Report';
 import { describe, TxRow } from '../ui/tx';
 
@@ -32,20 +35,18 @@ export function Spending() {
   for (const t of list.slice(0, shown)) groups.set(t.date, [...(groups.get(t.date) ?? []), t]);
 
   const elapsed = month === monthOf(now) ? Number(now.slice(8)) : m.byDay.length;
-  const mix = m.needs + m.wants;
-  const want = monthlyPlan(s.settings);
-  const plan = want.needs + want.wants;
-  const planWants = plan ? Math.round((want.wants / plan) * 100) : 0;
-  const realWants = mix ? Math.round((m.wants / mix) * 100) : 0;
+  const current = month === monthOf(now);
+  const done = monthDone(month, now, s.settings.reportHour);
 
   return (
     <main class="page">
       <header class={`bar-head${open ? ' searching' : ''}`}>
         <div class="monthnav" inert={open}>
           <button type="button" class="icon" aria-label="Previous month" disabled={month <= monthOf(first)} onClick={() => shift(-1)}><Icon n="left" /></button>
-          <h1>{fmtMonth(month)}</h1>
+          <h1 aria-label={fmtMonth(month)}>{fmtMonth(month).replace(/^(\w{3})\w*/, '$1')}</h1>
           <button type="button" class="icon" aria-label="Next month" disabled={month >= monthOf(now)} onClick={() => shift(1)}><Icon n="right" /></button>
         </div>
+        <HelpButton tab="spending" />
         <Search value={q} set={setQ} open={open} setOpen={setOpen} />
       </header>
 
@@ -55,20 +56,15 @@ export function Spending() {
           <p class="big"><Roll value={day ? m.byDay[Number(day.slice(8)) - 1] : m.total} format={rupees} /></p>
           <p class="label">{day ? <button type="button" class="link" onClick={() => setDay(null)}>Show the whole month</button> : m.total ? `About ${rupees(m.total / elapsed)} a day` : 'No spending recorded'}</p>
           <MonthBars month={month} byDay={m.byDay} pick={day} onPick={setDay} today={now} />
-          {!day && month === monthOf(now) && <DayReport />}
-          {!day && m.total > 0 && (
-            <section>
-              <h2>Where it went</h2>
-              {m.byCat.map((c) => (
-                <div class="cat" key={c.id}><span>{catName(c.id)}</span><span class="num">{rupees(c.total)}<small>{Math.round((c.total / m.total) * 100)}%</small></span><Bar f={c.total / m.byCat[0].total} tone="cat-bar" /></div>
-              ))}
-              {mix > 0 && <p class="hint">{realWants}% of daily spending went on wants. Your plan allows {planWants}%.</p>}
-            </section>
-          )}
+          {current && <Quota />}
+          {done && <MonthGraph month={month} />}
+          {current && <DayReport />}
+          {!done && <MonthGraph month={month} />}
         </>
       )}
 
       <section aria-live="polite">
+        {!needle && list.length > 0 && <h2>Entries</h2>}
         {needle && <h2>{list.length ? `${list.length} found` : `Nothing matches “${q.trim()}”`}</h2>}
         {!needle && !list.length && <p class="hint">Nothing here yet.</p>}
         {[...groups].map(([d, ts]) => (

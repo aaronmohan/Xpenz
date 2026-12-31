@@ -284,6 +284,9 @@ describe('the ledger', () => {
         const debts = s.txs.filter((t) => t.kind === 'borrow' && Object.keys(t.delta).length === 1).reduce((a, t) => a + t.amount, 0);
         const out = debts + s.txs.filter((t) => t.kind === 'expense').reduce((a, t) => a + t.amount, 0);
         expect(total(s)).toBe(inflow - out);
+        const q = E.quotas(s), b = E.balances(s);
+        expect(q.left).toBe(b.needs + b.wants + b.savings + b.emergency + (b['goal:g'] ?? 0));
+        for (const x of q.parts) { expect(x.total).toBe(x.left + x.used); expect(x.used).toBeGreaterThanOrEqual(0); }
       }
     }
   });
@@ -378,7 +381,7 @@ describe('the day report', () => {
   const spend = (s: State, date: string, n: number, cat = 'food') => E.addExpense(s, { amount: R(n), date, pot: 'needs', cat });
   it('compares with the day before', () => {
     const s = spend(spend(spend(begin(20000), NOW, 400), T, 100), T, 200, 'travel');
-    expect(E.dayReport(s, T)).toMatchObject({ spent: R(300), before: R(400), change: -25, top: { id: 'travel', total: R(200) } });
+    expect(E.dayReport(s, T)).toMatchObject({ spent: R(300), before: R(400), change: -25, byCat: [{ id: 'travel', total: R(200) }, { id: 'food', total: R(100) }] });
     expect(E.dayReport(spend(s, T, 300), T).change).toBe(50);
   });
   it('makes no comparison without something to compare with', () => {
@@ -401,5 +404,34 @@ describe('the day report', () => {
   });
   it('greets by the hour', () => {
     expect([4, 5, 11, 12, 16, 17, 23].map(greeting)).toEqual(['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening']);
+  });
+});
+
+describe('what is left of each part', () => {
+  const row = (s: State, id: string) => { const x = E.quotas(s).parts.find((p) => p.id === id)!; return [x.left, x.used, x.total]; };
+  const fixed = { wants: R(8000), savings: R(2000), emergency: R(1000) };
+  it('takes spending off its own part only', () => {
+    const s = E.addExpense(begin(16000, { fixed }), { amount: R(1500), date: NOW, pot: 'needs', cat: 'food' });
+    expect(row(s, 'needs')).toEqual([R(3500), R(1500), R(5000)]);
+    expect(row(s, 'wants')).toEqual([R(8000), 0, R(8000)]);
+    expect(E.quotas(s)).toMatchObject({ left: R(14500), total: R(16000) });
+  });
+  it('starts afresh on salary day, with what was left over', () => {
+    let s = E.addExpense(begin(16000, { fixed }), { amount: R(1500), date: NOW, pot: 'needs' });
+    s = E.creditSalary(s, R(50000), '2027-01-01');
+    expect(row(s, 'needs')[1]).toBe(0);
+    expect(row(s, 'savings')).toEqual([R(4000), 0, R(4000)]);
+  });
+  it('counts a loan as used until it is paid back, and moves and income as a new start', () => {
+    let s = E.lend(begin(16000, { fixed }), { person: 'P', amount: R(1000), date: NOW, from: 'wants' });
+    expect(row(s, 'wants')).toEqual([R(7000), R(1000), R(8000)]);
+    s = E.payLoan(s, s.loans[0].id, R(1000), NOW);
+    expect(row(s, 'wants')).toEqual([R(8000), 0, R(8000)]);
+    expect(row(E.addIncome(s, R(500), NOW, 'daily'), 'wants')).toEqual([R(8500), 0, R(8500)]);
+    expect(row(E.move(s, 'wants', 'needs', R(300), NOW), 'needs')).toEqual([R(5300), 0, R(5300)]);
+  });
+  it('announces the month report on the last day instead of the day report', () => {
+    const r = reminders(begin(5500), '2026-12-30', 0).filter((x) => x.tab);
+    expect(r.slice(0, 3).map((x) => x.title)).toEqual(['Your day report is ready', 'Your month report is ready', 'Your day report is ready']);
   });
 });

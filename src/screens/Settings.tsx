@@ -7,10 +7,9 @@ import { IncomeSheet, NameSheet, PaydaySheet, SplitSheet } from '../sheets';
 import { commit, getState, readState, useStore } from '../store';
 import { Hold, Pills, Toggle } from '../ui/kit';
 import { Icon } from '../ui/icons';
-import { closeFree, closeSheet, go, openFree, openSettings, openSheet, toast } from '../ui/shell';
+import { closeSheet, go, openSettings, openSheet, toast } from '../ui/shell';
 import { switchTheme } from '../ui/theme';
 import { Reminders } from './Reminders';
-import { Tour } from './Tour';
 
 const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 
@@ -40,7 +39,6 @@ export function Settings() {
         <h2>You and the app</h2>
         <button type="button" class="set" onClick={() => openSheet('Your name', <NameSheet />)}><span>Your name</span><b class="clip">{g.name || 'Add'}</b></button>
         <div class="set"><span>Dark mode</span><Toggle label="Dark mode" on={g.theme === 'dark'} set={() => switchTheme()} /></div>
-        <button type="button" class="set" onClick={() => openFree(<Tour onDone={closeFree} end="Done" />)}><span>How Xpenz works</span><b>Take the tour</b></button>
       </section>
       <section>
         <h2>Salary</h2>

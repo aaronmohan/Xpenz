@@ -2,7 +2,10 @@
 
 New in this version:
 
-- Add your name and Xpenz greets you on the home page
-- Split your salary by exact amounts, such as ₹2,000 for savings, as well as by percentage. It's there when you first set up, and any time later
-- A day report on the Spending page from 10 pm: how much more or less you spent than yesterday, what is left from your limit, and what your savings gained
-- A notification when the report is ready. Change its time or turn it off in Settings
+- See what is left of each part of your money, such as ₹3,500 / ₹5,000 for needs, and the total left, on the Spending page
+- Swipe left or right to change pages
+- New categories: Clothes and Movies
+- The day report now shows what you spent on each category
+- A month graph of your spending in each category. Look at it any time; on the last evening of the month it becomes your month report
+- A single welcome page instead of the tour, and a ? button on each page that plays a short animation of how it works
+- A simpler, more compact Today page

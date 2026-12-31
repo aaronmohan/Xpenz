@@ -24,7 +24,7 @@ async function open(date, { hour = 10, state, w = 390, h = 844, reduced } = {}) 
   await page.clock.resume();
   if (state) await page.addInitScript(([k, v]) => localStorage.getItem(k) ?? localStorage.setItem(k, v), [KEY, JSON.stringify(state)]);
   await page.goto(URL);
-  await page.waitForSelector(state?.ready && state.cycles ? 'main' : '.tour');
+  await page.waitForSelector(state?.ready && state.cycles ? 'main' : '.intro');
   page.saved = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
   page.type_ = async (n) => { for (const c of String(n)) await page.locator('.keypad button', { hasText: c === '.' ? '.' : c }).filter({ hasText: new RegExp(`^${c === '.' ? '\\.' : c}$`) }).click(); };
   page.shot = (name) => page.screenshot({ path: `shots/${name}.png` });
@@ -39,9 +39,7 @@ const sheetGone = (p) => p.waitForSelector('.sheet', { state: 'detached' });
 const tests = {
   async 'new user: set up, spend within, overspend, reload'() {
     const p = await open('2026-12-21');
-    await settle(p); await p.shot('00-tour');
-    for (let i = 1; i < 9; i++) { await btn(p, 'Next', true).click(); await p.waitForFunction((n) => document.querySelector('.tour-dots').ariaLabel === `Page ${n} of 9`, i + 1); }
-    await settle(p, 500); await p.shot('00-tour-reminders'); await btn(p, 'Set up my money').click(); await settle(p); await p.shot('01-welcome');
+    await settle(p); await p.shot('00-intro'); await btn(p, 'Set up my money').click(); await settle(p); await p.shot('01-welcome');
     assert.ok(await btn(p, 'Skip').isEnabled()); await p.getByLabel('Your name').fill('Aaron'); await settle(p, 200); await p.shot('01-name'); await p.keyboard.press('Enter');
     await p.getByText('Hi Aaron, what’s your monthly salary?').waitFor();
     assert.ok(await btn(p, 'Next').isDisabled());
@@ -75,7 +73,7 @@ const tests = {
   },
   async 'set up by amount, day report at 10 pm'() {
     const p = await open('2026-12-01', { hour: 21 });
-    await btn(p, 'Skip').click(); await btn(p, 'Skip').click();
+    await btn(p, 'Set up my money').click(); await btn(p, 'Skip').click();
     await p.type_(50000); await btn(p, 'Next').click(); await btn(p, 'Next').click();
     await btn(p, /My full salary/).click(); await btn(p, 'Next').click();
     await p.getByRole('radio', { name: 'By amount' }).click(); await settle(p, 400); await p.shot('70-amounts');
@@ -240,14 +238,58 @@ const tests = {
     await p.waitForTimeout(300); await p.shot('50-small'); await p.noOverflow('small today');
     await btn(p, 'Add entry').click(); await p.type_(12345678); await p.waitForTimeout(200); await p.shot('51-small-add');
     await p.noOverflow('small add'); await p.keyboard.press('Escape'); await sheetGone(p);
-    await btn(p, 'Change split').click(); await p.waitForTimeout(200); await p.shot('53-small-split'); assert.ok(await p.evaluate(() => { const b = document.querySelector('.sheet-body'); return b.scrollWidth <= b.clientWidth; }), 'split editor fits'); await p.getByRole('radio', { name: 'By amount' }).click(); await p.waitForTimeout(200); await p.shot('56-small-amounts'); assert.ok(await p.evaluate(() => { const b = document.querySelector('.sheet-body'); return b.scrollWidth <= b.clientWidth; }), 'amount editor fits'); await p.keyboard.press('Escape'); await sheetGone(p);
+    await btn(p, 'Plan', true).click(); await btn(p, /is split/).click(); await p.waitForTimeout(200); await p.shot('53-small-split'); assert.ok(await p.evaluate(() => { const b = document.querySelector('.sheet-body'); return b.scrollWidth <= b.clientWidth; }), 'split editor fits'); await p.getByRole('radio', { name: 'By amount' }).click(); await p.waitForTimeout(200); await p.shot('56-small-amounts'); assert.ok(await p.evaluate(() => { const b = document.querySelector('.sheet-body'); return b.scrollWidth <= b.clientWidth; }), 'amount editor fits'); await p.keyboard.press('Escape'); await sheetGone(p);
     for (const t of ['Spending', 'Plan', 'Loans']) { await btn(p, t, true).click(); await p.waitForTimeout(150); await p.noOverflow('small ' + t); await p.shot('52-small-' + t); }
     await btn(p, 'Lend money').click(); await p.getByLabel('Person').fill('A very long name indeed, of a bank'); await p.getByLabel('Loan amount').fill('12345678'); await p.waitForTimeout(200); await p.shot('54-small-slip');
     assert.ok(await p.evaluate(() => { const b = document.querySelector('.sheet-body'); return b.scrollWidth <= b.clientWidth; }), 'loan slip fits');
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.sheet .pills button, .bumps button')].filter((b) => b.scrollWidth > b.clientWidth || b.getBoundingClientRect().right > b.parentElement.getBoundingClientRect().right).map((b) => b.textContent)), [], 'slip labels fit'); await p.keyboard.press('Escape'); await sheetGone(p);
-    await btn(p, 'Today', true).click(); await btn(p, 'Settings').click(); await btn(p, 'How Xpenz works').click(); await p.waitForTimeout(300); await p.shot('55-small-tour'); await p.noOverflow('small tour');
-    assert.ok(await p.evaluate(() => [...document.querySelectorAll('.tour article')].every((x) => x.querySelector(':scope > p').getBoundingClientRect().bottom <= document.querySelector('.tour > footer').getBoundingClientRect().top + 1)), 'tour text clears the buttons');
-    await btn(p, 'Skip').click(); assert.equal(await p.locator('.tour').count(), 0);
+    await btn(p, 'Loans', true).click(); for (const t of ['Today', 'Spending', 'Plan', 'Loans']) {
+      await btn(p, t, true).click(); await btn(p, `How ${t} works`).click(); await p.waitForTimeout(150); await p.shot('55-small-help-' + t);
+      assert.ok(await p.locator('.demo-ring').isVisible()); assert.equal(await btn(p, 'Next', true).count(), 1, 'no movement with reduced motion');
+      assert.ok(await p.evaluate(() => { const b = document.querySelector('.sheet-body'); return b.scrollWidth <= b.clientWidth; }), 'help fits'); await p.keyboard.press('Escape'); await sheetGone(p);
+    }
+    return p;
+  },
+  async 'swipe between pages'() {
+    const p = await open('2026-12-21', { state: seeded() });
+    const cdp = await p.context().newCDPSession(p);
+    const swipe = async (from, to, { y = 600, dy = 0, steps = 8, hold = 0, shot } = {}) => {
+      const at = (x, yy) => [{ x, y: yy, id: 1 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from, y) });
+      for (let i = 1; i <= steps; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from + ((to - from) * i) / steps, y + (dy * i) / steps) }); await p.waitForTimeout(16); }
+      if (shot) await p.shot(shot);
+      if (hold) await p.waitForTimeout(hold);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await settle(p, 450);
+    };
+    const on = () => p.locator('.nav [data-on]').innerText();
+    await settle(p); await swipe(330, 60, { shot: '80-swiping' }); assert.equal(await on(), 'Spending'); assert.match(await p.locator('main').innerText(), /Spent this month/);
+    await swipe(330, 60); assert.equal(await on(), 'Plan'); await swipe(330, 60, { y: 720 }); assert.equal(await on(), 'Loans');
+    await swipe(330, 60); assert.equal(await on(), 'Loans', 'nothing after the last page');
+    await swipe(60, 330, { y: 720 }); assert.equal(await on(), 'Plan');
+    await swipe(330, 280, { hold: 200 }); assert.equal(await on(), 'Plan', 'a short slow drag springs back');
+    assert.equal(await p.evaluate(() => document.querySelector('.screen').style.transform), ''); assert.equal(await p.locator('.beside').count(), 0);
+    { const g = await p.locator('.goal').first().boundingBox(); await swipe(330, 60, { y: g.y + 60 }); assert.equal(await on(), 'Plan', 'the goals row scrolls instead'); assert.ok(await p.evaluate(() => document.querySelector('.tilt').scrollLeft > 50)); }
+    await p.evaluate(() => scrollTo(0, 0)); await swipe(200, 190, { y: 700, dy: -300 }); assert.equal(await on(), 'Plan'); assert.ok(await p.evaluate(() => scrollY > 100), 'up and down still scrolls');
+    await swipe(60, 330, { y: 720 }); assert.equal(await on(), 'Spending'); assert.equal(await p.evaluate(() => scrollY), 0, 'a new page opens at its top');
+    await swipe(60, 330); assert.equal(await on(), 'Today'); assert.equal(await p.locator('.menu').count(), 0, 'a swipe never taps'); await p.noOverflow('after swiping');
+    return p;
+  },
+  async 'money left, new categories, month graph, help'() {
+    const p = await open('2026-12-31', { state: seeded(), hour: 21 });
+    const tile = p.locator('.tiles button', { hasText: 'Wants' }); assert.match(await tile.innerText(), /₹3,730[\s\S]*of ₹10,000 left/);
+    await btn(p, 'Add entry').click(); await p.type_(500); await p.getByRole('radio', { name: 'Clothes' }).click(); await btn(p, 'Add expense').click(); await sheetGone(p);
+    await btn(p, 'Add entry').click(); await p.type_(230); await p.getByRole('radio', { name: 'Movies' }).click(); await btn(p, 'Add expense').click(); await sheetGone(p); await settle(p, 700); await p.shot('81-today');
+    assert.match(await tile.innerText(), /₹3,000[\s\S]*of ₹10,000 left/);
+    await btn(p, 'Spending', true).click(); await settle(p); await p.screenshot({ path: 'shots/82-spending-full.png', fullPage: true });
+    assert.match(await p.locator('.quota').innerText(), /₹3,000 \/ ₹10,000[\s\S]*₹7,000 used/); assert.match(await p.locator('.graph').innerText(), /December so far[\s\S]*Clothes[\s\S]*₹500/);
+    await p.clock.setFixedTime(new Date('2026-12-31T22:05:00')); await p.reload(); await p.waitForSelector('.hero'); await btn(p, 'Spending', true).click(); await settle(p);
+    assert.match(await p.locator('.graph').innerText(), /December report/); assert.match(await p.locator('.report').innerText(), /Clothes\s*₹500\s*Movies\s*₹230/); await p.locator('.graph').scrollIntoViewIfNeeded(); await p.shot('83-month-report');
+    await p.clock.resume();
+    await btn(p, 'How Spending works').click(); const said = p.locator('.demo-text'); await settle(p, 1500); await p.shot('84-help-spending'); const first = await said.innerText();
+    await p.waitForFunction((t) => document.querySelector('.demo-text').textContent !== t, first); await settle(p, 1300); await p.shot('85-help-spending-2');
+    await btn(p, 'Pause').click(); const now = await said.innerText(); await settle(p, 3600); assert.equal(await said.innerText(), now, 'pausing stops it'); await btn(p, 'Play', true).click();
+    await btn(p, 'Play again').waitFor({ timeout: 12000 }); await p.keyboard.press('Escape'); await sheetGone(p);
+    await btn(p, 'Today', true).click(); await btn(p, 'How Today works').click(); await settle(p, 1500); await p.shot('86-help-today');
     return p;
   },
   async 'light and dark mode'() {
@@ -262,7 +304,7 @@ const tests = {
       const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return [...m.slice(0, 3), m[3] ?? 1]; };
       const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3]));
       const out = [];
-      const root = document.querySelector('.tour') ?? document.querySelector('.sheet') ?? document.body;
+      const root = document.querySelector('.sheet') ?? document.body;
       for (const el of root.querySelectorAll('*')) {
         if (![...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || el.closest('.hero, .goal, :disabled, .pills, .heart, .phone') || !el.checkVisibility({ opacityProperty: true })) continue;
         const layers = []; for (let x = el; x; x = x.parentElement) { const c = rgb(getComputedStyle(x).backgroundColor); if (c[3]) layers.push(c); if (c[3] === 1) break; }
@@ -276,7 +318,7 @@ const tests = {
       for (const t of ['Today', 'Spending', 'Plan', 'Loans']) { await btn(p, t, true).click(); await settle(p, 500); assert.deepEqual(await faint(), [], `${mode} ${t}`); }
       for (const [open, name] of [['Lend money', 'slip'], ['They paid', 'payment']]) { await btn(p, open).first().click(); await settle(p, 500); assert.deepEqual(await faint(), [], `${mode} ${name}`); await p.keyboard.press('Escape'); await sheetGone(p); }
       await btn(p, 'Today', true).click(); await btn(p, 'Settings').click(); await settle(p, 400); assert.deepEqual(await faint(), [], `${mode} settings`); await p.screenshot({ path: `shots/61-${mode}-settings.png`, fullPage: true });
-      await btn(p, 'How Xpenz works').click(); await btn(p, 'Next', true).click(); await settle(p, 800); await p.shot(`62-${mode}-tour`); await p.keyboard.press('Escape');
+      
       await p.getByRole('switch', { name: 'Dark mode' }).click(); await settle(p, 700);
       await btn(p, 'Back', true).click();
     }
@@ -285,7 +327,7 @@ const tests = {
   },
   async 'unreadable data is kept, not overwritten'() {
     const p = await open('2026-12-21', { state: { v: 1, ready: true, txs: 'broken' } });
-    await btn(p, 'Skip').click(); await p.waitForSelector('.welcome');
+    await btn(p, 'Set up my money').click(); await p.waitForSelector('.welcome');
     assert.match(await p.evaluate(() => localStorage.getItem('CapacitorStorage.runway.v1.unreadable')), /broken/);
     return p;
   },

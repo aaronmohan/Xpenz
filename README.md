@@ -10,15 +10,15 @@ Open the file on your phone and allow installing from this source when asked. Th
 
 | Today | Adding an expense | Over the limit | Spending |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/today.png" width="200" alt="Today screen: 1,040 rupees left for today, with a bar for every day until payday"> | <img src="docs/add.png" width="200" alt="Adding a 1,900 rupee expense, with a preview of how the coming days drop"> | <img src="docs/over.png" width="200" alt="Today screen turned lime: 860 rupees over the limit"> | <img src="docs/spending.png" width="200" alt="Spending for the month by day and by category"> |
+| <img src="docs/today.png" width="200" alt="Today screen: 861 rupees left for today, with a bar for every day until payday"> | <img src="docs/add.png" width="200" alt="Adding a 1,900 rupee expense, with a preview of how the coming days drop"> | <img src="docs/over.png" width="200" alt="Today screen turned lime: 1,039 rupees over the limit"> | <img src="docs/spending.png" width="200" alt="Spending for the month by day, with the money left in each part"> |
 
-| Plan | Bills every 1, 2 or more months | Loans | Recording a loan |
+| Plan | Split by amount | Bills every 1, 2 or more months | Loans |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/plan.png" width="200" alt="Emergency fund shown as a filling heart, with savings goals and bills"> | <img src="docs/bill.png" width="200" alt="Electricity bill set to come every 2 months"> | <img src="docs/loans.png" width="200" alt="Money lent to people, with one loan overdue and part paid"> | <img src="docs/lend.png" width="200" alt="A loan slip: 1,500 rupees lent to Kabir, due in a week"> |
+| <img src="docs/plan.png" width="200" alt="Emergency fund shown as a filling heart, with savings goals and bills"> | <img src="docs/split.png" width="200" alt="Exact amounts for wants, savings and emergency, with the rest going to needs"> | <img src="docs/bill.png" width="200" alt="Electricity bill set to come every 2 months"> | <img src="docs/loans.png" width="200" alt="Money lent to people, with one loan overdue and part paid"> |
 
-| Split by amount | Day report | Light mode | The tour |
+| Month graph | Day report | Animated help | Light mode |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/split.png" width="200" alt="Exact amounts for wants, savings and emergency, with the rest going to needs"> | <img src="docs/report.png" width="200" alt="Evening report comparing today's spending with yesterday"> | <img src="docs/light.png" width="200" alt="Today screen in light mode"> | <img src="docs/tour.png" width="200" alt="A guided tour with the app pages side by side"> |
+| <img src="docs/graph.png" width="200" alt="Column graph of the month's spending in each category"> | <img src="docs/report.png" width="200" alt="Evening report comparing today's spending with yesterday"> | <img src="docs/help.png" width="200" alt="A finger moving over a small copy of the Spending page to show how it works"> | <img src="docs/light.png" width="200" alt="Today screen in light mode"> |
 
 The data shown is made up.
 
@@ -27,14 +27,17 @@ The data shown is made up.
 - **Daily limit.** Spend too much today and the extra comes off the coming days, evenly. Spend less and they go up.
 - **Salary day.** Asks if your salary has arrived, adds what you have left, and splits the total again.
 - **Your own split.** Share your salary by percentage, or set exact amounts such as ₹2,000 for savings. Needs gets the rest.
-- **Day report.** From 10 pm, see how today's spending compares with yesterday, and what your savings gained.
+- **Money left.** Every expense comes off its part. See what is left of the starting amount, such as ₹3,500 / ₹5,000, for each part and in total.
+- **Month graph.** What you spent on each category this month, at any time. On the last evening it becomes the month's report.
+- **Day report.** From 10 pm, see what you spent on each category today, how that compares with yesterday, and what your savings gained.
 - **Emergency fund.** Builds up to a target of 3 to 12 months of needs, then sends its share to savings.
 - **Goals.** Splits your savings between them and shows what each needs a month.
 - **Bills.** Every month, every 2 months or less often. Money for a bill is held back from your daily limit until you pay it.
 - **Loans, both ways.** Who owes you and what you owe, with due dates, part payments and monthly payments.
 - **Reminders.** Every 6 hours and quiet at night, unless you choose other times. They mention any bill, loan or salary that is due.
 - **Light and dark mode.** Switch from the Today screen or Settings.
-- **Guided tour.** Shows every page the first time you open the app, and again from Settings.
+- **Swipe between pages.** Or tap their names at the bottom.
+- **Help on every page.** Tap **?** for a short animation of how that page works.
 - **Forecast.** Warns you if the money will run out before payday.
 
 ## The maths
@@ -57,7 +60,7 @@ Built with TypeScript, Preact and Capacitor. `src/core` is the money engine, `sr
 | `node tools/demo.mjs` | Retake the screenshots |
 | `.\build-apk.ps1` | Build the signed `Xpenz.apk` |
 
-To release a version, commit the new `Xpenz.apk` and push a tag such as `v1.6`. GitHub then publishes it under Releases and removes the older release. Signing needs `android/runway.keystore` and `android/keystore.properties`, which are not in this repository.
+To release a version, commit the new `Xpenz.apk` and push a tag such as `v1.7`. GitHub then publishes it under Releases and removes the older release. Signing needs `android/runway.keystore` and `android/keystore.properties`, which are not in this repository.
 
 ---
 
