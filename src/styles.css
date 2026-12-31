@@ -244,6 +244,19 @@ input::-webkit-search-cancel-button { display: none; }
 .columns .top i { background: var(--savings); }
 .columns .top small { color: var(--text); font-weight: 600; }
 .columns.many { gap: 3px; } .columns.many small { font-size: 11px; }
+.cat-edit { min-height: 44px; }
+h2 .cat-edit { min-height: 0; }
+.cat-new { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; margin: 12px 0 14px; }
+.cat-new .primary { grid-column: 1 / -1; }
+.cat-list { margin: 0; padding: 0; list-style: none; }
+.cat-list li { display: flex; align-items: center; gap: 14px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.cat-list li > svg { flex: none; color: var(--link); }
+.cat-list span { flex: 1; min-width: 0; font-weight: 500; }
+.cat-list small { margin-left: 8px; font-weight: 400; }
+.cat-list .icon { margin-right: -12px; color: var(--soft); }
+.cat-list .icon:disabled { opacity: 0.3; }
+.cat-gone { display: flex; flex-wrap: wrap; gap: 8px; }
+.cat-gone button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 22px; background: var(--raise2); }
 .amounts { margin: 0; padding: 0; list-style: none; }
 .amounts li { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .amounts svg { flex: none; color: var(--link); }

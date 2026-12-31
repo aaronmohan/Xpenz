@@ -86,6 +86,8 @@ export interface State {
   goals: Goal[];
   bills: Bill[];
   loans: Loan[];
+  /** Changes to the built-in categories: their own, newest first, and the ids they deleted. */
+  cats?: { own: Category[]; off: string[] };
 }
 
 export const DEFAULT_SPLIT: Split = { needs: 50, wants: 20, savings: 20, emergency: 10 };
@@ -134,6 +136,5 @@ export const CATEGORIES: Category[] = [
   { id: 'gifts', name: 'Gifts', pot: 'wants' },
   { id: 'other', name: 'Other', pot: 'wants' },
 ];
-export const catName = (id?: string) => (id === 'loan' ? 'Loan payments' : (CATEGORIES.find((c) => c.id === id)?.name ?? 'Other'));
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

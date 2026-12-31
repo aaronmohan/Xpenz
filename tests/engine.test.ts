@@ -6,6 +6,7 @@ import { addDays, diffDays, nextPayday, paydayAfterCredit } from '../src/core/da
 import { money, parseMoney, splitExact, compact } from '../src/core/money';
 import { rebalance, SHARES } from '../src/core/split';
 import { DEFAULT_SPLIT, emptyState, type State } from '../src/core/model';
+import { addCat, catInfo, catsOf, deleteCat, deletedCats, restoreCat } from '../src/core/cats';
 
 const R = (n: number) => n * 100;
 const NOW = '2026-12-21';
@@ -433,5 +434,43 @@ describe('what is left of each part', () => {
   it('announces the month report on the last day instead of the day report', () => {
     const r = reminders(begin(5500), '2026-12-30', 0).filter((x) => x.tab);
     expect(r.slice(0, 3).map((x) => x.title)).toEqual(['Your day report is ready', 'Your month report is ready', 'Your day report is ready']);
+  });
+});
+
+describe('categories', () => {
+  const names = (s: State) => catsOf(s).map((c) => c.name);
+  it('adds their own first, once', () => {
+    const s = addCat(begin(1000), '  Petrol ', 'needs');
+    expect(names(s)[0]).toBe('Petrol');
+    expect(catInfo(s, catsOf(s)[0].id)).toEqual({ name: 'Petrol', icon: '=P' });
+    expect(addCat(s, 'petrol', 'wants')).toBe(s);
+    expect(addCat(s, 'FOOD', 'wants')).toBe(s);
+    expect(addCat(s, ' ', 'wants')).toBe(s);
+  });
+  it('deletes and brings back, and entries keep their name', () => {
+    let s = addCat(begin(1000), 'Petrol', 'needs');
+    const id = catsOf(s)[0].id;
+    expect(deleteCat(s, id).cats!.own).toEqual([]);
+    s = E.addExpense(s, { amount: R(100), date: NOW, pot: 'needs', cat: id });
+    const b = E.balances(s);
+    s = deleteCat(deleteCat(s, id), 'groceries');
+    expect(names(s)).not.toContain('Petrol');
+    expect(names(s)).not.toContain('Groceries');
+    expect(deletedCats(s).map((c) => c.name)).toEqual(['Petrol', 'Groceries']);
+    expect(catInfo(s, id).name).toBe('Petrol');
+    expect(E.balances(s)).toEqual(b);
+    expect(E.monthStats(s, NOW.slice(0, 7)).byCat).toEqual([{ id, total: R(100) }]);
+    expect(catsOf(addCat(s, 'petrol', 'wants'))[0].id).toBe(id);
+    expect(names(restoreCat(s, 'groceries'))).toContain('Groceries');
+  });
+  it('always leaves one', () => {
+    let s = begin(1000);
+    for (const c of catsOf(s)) s = deleteCat(s, c.id);
+    expect(catsOf(s)).toHaveLength(1);
+  });
+  it('survives a backup and rejects broken lists', () => {
+    const s = deleteCat(addCat(begin(1000), 'Petrol', 'needs'), 'gifts');
+    expect(readState(JSON.stringify(s))!.cats).toEqual(s.cats);
+    expect(readState(JSON.stringify({ ...s, cats: { own: [{ id: 'x' }], off: [] } }))).toBeNull();
   });
 });

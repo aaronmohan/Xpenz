@@ -16,6 +16,8 @@ const demo = (theme) => {
   s.settings.theme = theme;
   s.bills = [{ id: 'b1', name: 'Rent', amount: 900000, day: 3, every: 1, next: '2027-01-03' }, { id: 'b2', name: 'Electricity', amount: 140000, day: 23, every: 2, next: '2026-12-23' }];
   s.loans.push({ id: 'l3', dir: 'owed', person: 'City Bank', amount: 1200000, date: '2026-11-28', due: '2026-12-28', dueDay: 28, monthly: 200000, from: 'wants', received: false });
+  s.cats = { own: [{ id: 'own-1', name: 'Petrol', pot: 'needs' }], off: [] };
+  s.txs.push({ id: 'c3', kind: 'expense', date: '2026-12-17', at: 87, amount: 60000, delta: { needs: -60000 }, cat: 'own-1', note: '' });
   s.txs.push({ id: 'c1', kind: 'expense', date: '2026-12-13', at: 88, amount: 149900, delta: { wants: -149900 }, cat: 'clothes', note: '' }, { id: 'c2', kind: 'expense', date: '2026-12-20', at: 89, amount: 48000, delta: { wants: -48000 }, cat: 'movies', note: '' });
   s.txs.push({ id: 'p1', kind: 'repay', date: '2026-12-18', at: 90, amount: 100000, delta: { 'lent:l1': -100000, wants: 100000 }, loanId: 'l1', note: 'Ravi' }, { id: 'p2', kind: 'borrow', date: '2026-11-28', at: 91, amount: 1200000, delta: { 'owed:l3': -1200000 }, loanId: 'l3', note: 'City Bank' });
   return s;

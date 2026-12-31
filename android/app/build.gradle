@@ -17,7 +17,7 @@ android {
     defaultConfig {
         applicationId "app.runway.money"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 8
+        versionCode 9
         versionName "1.7"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

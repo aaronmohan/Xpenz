@@ -11,6 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: gh release create "$GITHUB_REF_NAME" Xpenz.apk --verify-tag --title "Xpenz ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+      # Moving a tag that is already released swaps its APK and notes instead of making a new release.
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" Xpenz.apk --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file .github/release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" Xpenz.apk --verify-tag --title "Xpenz ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+          fi
       # Only the newest APK stays under Releases. This runs after the new one is up, so the download link never breaks.
       - run: gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -vxF "$GITHUB_REF_NAME" | xargs -r -n1 gh release delete --yes

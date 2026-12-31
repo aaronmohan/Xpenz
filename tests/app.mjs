@@ -292,6 +292,25 @@ const tests = {
     await btn(p, 'Today', true).click(); await btn(p, 'How Today works').click(); await settle(p, 1500); await p.shot('86-help-today');
     return p;
   },
+  async 'own categories: add, delete, bring back'() {
+    const p = await open('2026-12-21', { state: seeded() });
+    const kept = () => p.locator('.cat-list li span').allInnerTexts();
+    await btn(p, 'Add entry').click(); await p.type_(300); await btn(p, 'Add or delete').click(); await settle(p, 400); await p.shot('90-cats');
+    assert.ok(await btn(p, 'Add category').isDisabled());
+    await p.getByLabel('New category').fill('food'); assert.ok(await btn(p, 'You already have this one').isDisabled());
+    await p.getByLabel('New category').fill('Petrol'); await btn(p, 'Add category').click();
+    assert.ok(await p.getByRole('radio', { name: 'Petrol' }).isChecked(), 'the new one is picked'); assert.match(await p.locator('.amount').innerText(), /300/, 'the amount is kept'); await settle(p, 300); await p.shot('91-petrol');
+    await btn(p, 'Add expense').click(); await sheetGone(p);
+    await btn(p, 'Spending', true).click(); assert.match(await p.locator('.graph').innerText(), /Petrol\s*₹300/); assert.doesNotMatch(await p.locator('.graph').innerText(), /Gifts|Movies/, 'only where money was spent');
+    await p.locator('.graph').evaluate((e) => window.scrollTo(0, e.offsetTop - 60)); await settle(p); await p.shot('92-graph-petrol');
+    await btn(p, 'Edit categories').click(); await btn(p, 'Delete Gifts').click(); await btn(p, 'Delete Groceries').click(); await btn(p, 'Delete Food').click();
+    assert.ok(!(await kept()).some((t) => /Gifts|Groceries|Food/.test(t))); await p.locator('.cat-gone').scrollIntoViewIfNeeded(); await settle(p, 400); await p.shot('93-cats-deleted');
+    await btn(p, 'Bring back Food').click(); assert.ok((await kept()).some((t) => /Food/.test(t)));
+    await p.keyboard.press('Escape'); await sheetGone(p); assert.match(await p.locator('.graph').innerText(), /Groceries\s*₹1,940/, 'past spending stays');
+    await p.reload(); await p.waitForSelector('.hero'); await btn(p, 'Add entry').click();
+    const chips = await p.locator('.chips').first().innerText(); assert.match(chips, /Petrol/); assert.doesNotMatch(chips, /Gifts|Groceries/);
+    return p;
+  },
   async 'light and dark mode'() {
     const p = await open('2026-12-21', { state: seeded() });
     const bg = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);

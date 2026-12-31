@@ -246,7 +246,10 @@ function Sheet({ id, label, children }: { id: number; label: string; children: C
     const from = document.activeElement as HTMLElement | null;
     ref.current!.focus({ preventScroll: true });
     document.documentElement.classList.add('locked');
-    return () => { clearTimeout(timer.current); onShut(null); document.documentElement.classList.remove('locked'); if (from?.isConnected) from.focus({ preventScroll: true }); };
+    // When a tapped button goes away with its row, keep the focus in the sheet.
+    const keep = new MutationObserver(() => { if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true }); });
+    keep.observe(ref.current!, { childList: true, subtree: true });
+    return () => { keep.disconnect(); clearTimeout(timer.current); onShut(null); document.documentElement.classList.remove('locked'); if (from?.isConnected) from.focus({ preventScroll: true }); };
   }, []);
   const end = (e: PointerEvent) => {
     if (!drag.current) return;
@@ -352,7 +355,7 @@ export function Keypad({ value, set }: { value: string; set: (v: string) => void
 export function Field({ label, hint, ...p }: { label: string; hint?: string } & JSX.IntrinsicElements['input']) {
   return <label class="field"><span>{label}</span><input {...p} />{hint && <small>{hint}</small>}</label>;
 }
-export function Chips<T extends string>({ options, value, onPick, label }: { options: { id: T; name: string; icon?: string }[]; value: T; onPick: (v: T) => void; label: string }) {
+export function Chips<T extends string>({ options, value, onPick, label, more }: { options: { id: T; name: string; icon?: string }[]; value: T; onPick: (v: T) => void; label: string; more?: ComponentChildren }) {
   return (
     <div class="chips" role="radiogroup" aria-label={label}>
       {options.map((o) => (
@@ -360,6 +363,7 @@ export function Chips<T extends string>({ options, value, onPick, label }: { opt
           {o.icon && <Icon n={o.icon} size={18} />}{o.name}
         </button>
       ))}
+      {more}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { relDay } from '../core/date';
 import { canDelete, removeTx } from '../core/engine';
 import { money } from '../core/money';
-import { catName, CATEGORIES, type Pot, type State, type Tx } from '../core/model';
+import { catInfo } from '../core/cats';
+import { type Pot, type State, type Tx } from '../core/model';
 import { getNow, getState } from '../store';
 import { AddSheet } from '../sheets';
 import { Icon } from './icons';
@@ -17,9 +18,9 @@ export function describe(s: State, t: Tx): { icon: string; title: string; sub: s
   const keys = Object.keys(t.delta) as Pot[];
   switch (t.kind) {
     case 'expense': {
-      const name = catName(t.cat);
+      const { name, icon } = catInfo(s, t.cat);
       const pot = potName(s, keys[0]);
-      return { icon: t.billId ? 'bills' : CATEGORIES.some((c) => c.id === t.cat) ? t.cat! : 'other', title: t.note || name, sub: t.note ? `${name}, ${pot}` : pot, sign: '−' };
+      return { icon: t.billId ? 'bills' : icon, title: t.note || name, sub: t.note ? `${name}, ${pot}` : pot, sign: '−' };
     }
     case 'salary': return { icon: 'in', title: 'Salary', sub: t.carried ? `${money(t.carried)} ${t.carried > 0 ? 'left over added' : 'overspend covered'}` : 'Split into your pots', sign: '+' };
     case 'opening': return { icon: 'in', title: t.note ?? 'Starting money', sub: 'Set at the start', sign: '+' };

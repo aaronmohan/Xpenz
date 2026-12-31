@@ -1,7 +1,7 @@
 import { addDays, fmtShort } from '../core/date';
 import { dayPlan, dayReport } from '../core/engine';
 import { money, rupees } from '../core/money';
-import { catName } from '../core/model';
+import { catInfo } from '../core/cats';
 import { hourName } from '../core/remind';
 import { useStore } from '../store';
 import { Bar } from '../ui/kit';
@@ -31,7 +31,7 @@ export function DayReport() {
       <p class="report-head">{headline}</p>
       <div class="cat now"><span>{ready ? 'Today' : 'Yesterday'}</span><span class="num">{rupees(r.spent)}</span><Bar f={r.spent / top} tone="savings" /></div>
       {r.before !== null && <div class="cat"><span>{ready ? 'Yesterday' : 'The day before'}</span><span class="num">{rupees(r.before)}</span><Bar f={r.before / top} tone="cat-bar" /></div>}
-      {r.byCat.length > 0 && <dl class="sum cats">{r.byCat.map((c) => <div key={c.id}><dt>{catName(c.id)}</dt><dd>{rupees(c.total)}</dd></div>)}</dl>}
+      {r.byCat.length > 0 && <dl class="sum cats">{r.byCat.map((c) => <div key={c.id}><dt>{catInfo(s, c.id).name}</dt><dd>{rupees(c.total)}</dd></div>)}</dl>}
       <dl class="sum">
         {left !== null && <div><dt>{left < 0 ? 'Over your limit' : 'Left from your limit'}</dt><dd>{rupees(Math.abs(left))}</dd></div>}
         {r.other > 0 && <div><dt>Bills and other payments</dt><dd>{rupees(r.other)}</dd></div>}

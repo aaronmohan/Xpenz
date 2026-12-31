@@ -2,11 +2,13 @@ import { useRef, useState } from 'preact/hooks';
 import { addDays, addMonths, dayInMonth, diffDays, fmtShort, monthOf, nextPayday, type Day } from './core/date';
 import * as E from './core/engine';
 import { money, parseMoney, rupees, type Paise } from './core/money';
-import { CATEGORIES, uid, type Bill, type Fixed, type Goal, type Loan, type Pot, type Split, type State, type Tx } from './core/model';
+import { catInfo, catsOf } from './core/cats';
+import { uid, type Bill, type Fixed, type Goal, type Loan, type Pot, type Split, type State, type Tx } from './core/model';
 import { rebalance, type Share } from './core/split';
 import { Figure, LoanForm } from './loans';
 import { DateChip, days, effect, plain } from './parts';
 import { commit, getState, useStore } from './store';
+import { Categories } from './screens/Categories';
 import { SplitBar } from './ui/charts';
 import { Amount, Chips, Field, Hold, Keypad, Pills, Submit } from './ui/kit';
 import { Icon } from './ui/icons';
@@ -30,8 +32,13 @@ function ExpenseForm({ edit, fixed, start = '' }: { edit?: Tx; fixed?: Pot; star
   // Freeze the starting point, so the preview doesn't count this entry twice once it is saved.
   const [base] = useState(() => (edit ? { ...s, txs: s.txs.filter((t) => t.id !== edit.id) } : s));
   const [v, setV] = useState(edit ? plain(edit.amount) : start);
-  const [cat, setCat] = useState(edit?.cat ?? (fixed ? 'health' : 'food'));
-  const [pot, setPot] = useState<Pot>(fixed ?? (edit ? (Object.keys(edit.delta)[0] as Pot) : 'needs'));
+  const kept = catsOf(s);
+  const [cat, setCat] = useState(() => edit?.cat ?? (kept.find((c) => c.id === (fixed ? 'health' : '')) ?? kept[0]).id);
+  const [pot, setPot] = useState<Pot>(fixed ?? (edit ? (Object.keys(edit.delta)[0] as Pot) : kept[0].pot));
+  const [editing, setEditing] = useState(false);
+  // An entry being edited can still use a category deleted since.
+  const choices = kept.some((c) => c.id === cat) ? kept : [{ id: cat, name: catInfo(s, cat).name, pot: undefined }, ...kept];
+  const pick = (id: string) => { setCat(id); const to = choices.find((c) => c.id === id)?.pot; if (daily && to) setPot(to); };
   const [date, setDate] = useState(edit?.date ?? now);
   const [note, setNote] = useState(edit?.note ?? '');
   const amount = parseMoney(v) ?? 0;
@@ -45,12 +52,14 @@ function ExpenseForm({ edit, fixed, start = '' }: { edit?: Tx; fixed?: Pot; star
   const text = !amount ? (daily ? `${rupees(Math.max(0, p.left))} left for today` : `${money(have)} in the fund`)
     : tooMuch ? `There is only ${money(have)} in the fund.`
     : daily ? effect(base, after, now, isToday) : `Leaves ${money(have - amount)}. Your daily limit stays the same.`;
+  const back = () => { setEditing(false); if (!edit && !kept.some((c) => c.id === cat)) pick(kept[0].id); };
+  if (editing) return <><Categories onAdd={(c) => { setCat(c.id); if (daily) setPot(c.pot); setEditing(false); }} /><button type="button" class="ghost" onClick={back}>Back to the entry</button></>;
   return (
     <>
       <Amount value={v} set={setV} />
       <p class={`effect${daily && isToday && p.left < 0 ? ' warn' : ''}`} aria-live="polite">{text}</p>
-      <Chips label="Category" value={cat} options={CATEGORIES.map((c) => ({ id: c.id, name: c.name, icon: c.id }))}
-        onPick={(id) => { setCat(id); if (daily) setPot(CATEGORIES.find((c) => c.id === id)!.pot); }} />
+      <Chips label="Category" value={cat} options={choices.map((c) => ({ id: c.id, name: c.name, icon: catInfo(s, c.id).icon }))} onPick={pick}
+        more={<button type="button" onClick={() => setEditing(true)}><Icon n="plus" size={18} />Add or delete</button>} />
       <div class="pair">
         {daily && <Pills label="Need or want" value={pot as 'needs' | 'wants'} onPick={setPot} options={[{ id: 'needs', name: 'Need' }, { id: 'wants', name: 'Want' }]} />}
         <DateChip label="Date" value={date} set={(d) => d && setDate(d)} max={now} />

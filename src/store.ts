@@ -114,6 +114,7 @@ export function readState(text: string): State | null {
       s.goals.every((x) => isText(x.id) && isText(x.name) && isInt(x.target) && isDay(x.by)) &&
       s.bills.every((b) => isText(b.id) && isText(b.name) && isInt(b.amount) && isInt(b.day) && isInt(b.every) && b.every >= 1 && isDay(b.next)) &&
       s.loans.every((l) => isText(l.id) && isText(l.person) && isInt(l.amount) && isDay(l.date) && isText(l.from) && (l.dir === 'lent' || l.dir === 'owed') && (l.due === undefined || isDay(l.due)) && (l.monthly === undefined || isInt(l.monthly))) &&
+      (s.cats === undefined || (Array.isArray(s.cats.own) && s.cats.own.every((c) => isText(c.id) && isText(c.name) && !!c.name && (c.pot === 'needs' || c.pot === 'wants')) && Array.isArray(s.cats.off) && s.cats.off.every(isText))) &&
       (!s.ready || s.cycles.length > 0);
     return ok ? s : null;
   } catch {

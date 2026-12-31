@@ -30,7 +30,9 @@ const P: Record<string, string> = {
   repaid: 'M19 12H6M11 6.500L5.500 12l5.500 5.500',
   move: 'M4 8.500h15M15.500 5L19 8.500 15.500 12M20 15.500H5M8.500 12L5 15.500 8.500 19',
 };
+/** `=P` draws the letter P, for categories people add themselves. */
 export function Icon({ n, size = 22 }: { n: string; size?: number }) {
+  if (n[0] === '=') return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9" /><text x="12" y="16.200" text-anchor="middle" font-size="11.500" font-weight="700" fill="currentColor">{n.slice(1)}</text></svg>;
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={n === 'more' ? 3 : 1.9} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d={P[n] ?? P.other} />

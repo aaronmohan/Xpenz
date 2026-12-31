@@ -9,6 +9,8 @@ import { Hold, Pills, Toggle } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { closeSheet, go, openSettings, openSheet, toast } from '../ui/shell';
 import { switchTheme } from '../ui/theme';
+import { catsOf } from '../core/cats';
+import { openCategories } from './Categories';
 import { Reminders } from './Reminders';
 
 const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
@@ -38,6 +40,7 @@ export function Settings() {
       <section>
         <h2>You and the app</h2>
         <button type="button" class="set" onClick={() => openSheet('Your name', <NameSheet />)}><span>Your name</span><b class="clip">{g.name || 'Add'}</b></button>
+        <button type="button" class="set" onClick={openCategories}><span>Spending categories</span><b>{catsOf(s).length}</b></button>
         <div class="set"><span>Dark mode</span><Toggle label="Dark mode" on={g.theme === 'dark'} set={() => switchTheme()} /></div>
       </section>
       <section>

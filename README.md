@@ -10,7 +10,7 @@ Open the file on your phone and allow installing from this source when asked. Th
 
 | Today | Adding an expense | Over the limit | Spending |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/today.png" width="200" alt="Today screen: 861 rupees left for today, with a bar for every day until payday"> | <img src="docs/add.png" width="200" alt="Adding a 1,900 rupee expense, with a preview of how the coming days drop"> | <img src="docs/over.png" width="200" alt="Today screen turned lime: 1,039 rupees over the limit"> | <img src="docs/spending.png" width="200" alt="Spending for the month by day, with the money left in each part"> |
+| <img src="docs/today.png" width="200" alt="Today screen: 806 rupees left for today, with a bar for every day until payday"> | <img src="docs/add.png" width="200" alt="Adding a 1,900 rupee expense, with a preview of how the coming days drop"> | <img src="docs/over.png" width="200" alt="Today screen turned lime: 1,094 rupees over the limit"> | <img src="docs/spending.png" width="200" alt="Spending for the month by day, with the money left in each part"> |
 
 | Plan | Split by amount | Bills every 1, 2 or more months | Loans |
 | :---: | :---: | :---: | :---: |
@@ -28,6 +28,7 @@ The data shown is made up.
 - **Salary day.** Asks if your salary has arrived, adds what you have left, and splits the total again.
 - **Your own split.** Share your salary by percentage, or set exact amounts such as ₹2,000 for savings. Needs gets the rest.
 - **Money left.** Every expense comes off its part. See what is left of the starting amount, such as ₹3,500 / ₹5,000, for each part and in total.
+- **Your own categories.** Add any you need, such as Petrol, and delete the ones you don't use. Only categories with spending are listed.
 - **Month graph.** What you spent on each category this month, at any time. On the last evening it becomes the month's report.
 - **Day report.** From 10 pm, see what you spent on each category today, how that compares with yesterday, and what your savings gained.
 - **Emergency fund.** Builds up to a target of 3 to 12 months of needs, then sends its share to savings.
